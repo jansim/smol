@@ -4,114 +4,120 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @State private var showInspector = true
+    @State private var inspectorMaxWidth: CGFloat = 300
     @State private var isDropTargeted = false
+    @State private var windowSize = CGSize(width: 1200, height: 740)
 
     var body: some View {
         @Bindable var model = model
         NavigationSplitView {
             FileHistorySidebar()
-                .navigationSplitViewColumnWidth(min: 180, ideal: 270, max: 380)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 380)
         } detail: {
-            VStack(spacing: 0) {
-                if model.ffmpeg == nil && model.items.isEmpty {
-                    FFmpegMissingView()
-                } else if model.items.isEmpty {
-                    DropZoneView(isTargeted: isDropTargeted)
-                } else if model.isBatch {
-                    BatchView()
-                    CompressControls()
-                        .padding(.vertical, 20)
-                } else {
-                    FilePairView()
+            // A split view rather than .inspector: macOS 27 counts an inspector's width twice, which makes the
+            // window needlessly wide, and crashes when one is shown on a screen without room for that.
+            HSplitView {
+                VStack(spacing: 0) {
+                    if model.ffmpeg == nil && model.items.isEmpty {
+                        FFmpegMissingView()
+                    } else {
+                        if model.isBatch {
+                            BatchView()
+                        } else {
+                            SingleFileView(item: model.current)
+                        }
+                        CompressControls()
+                            .padding(.vertical, 16)
+                    }
+                }
+                .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                .layoutPriority(1)
+                if showInspector {
+                    ProfileInspector()
+                        .frame(minWidth: 260, maxWidth: inspectorMaxWidth, maxHeight: .infinity)
+                        // The split view opens it as wide as allowed, so it can only be made wider afterwards.
+                        .task {
+                            try? await Task.sleep(for: .milliseconds(300))
+                            inspectorMaxWidth = 360
+                        }
+                        .onDisappear { inspectorMaxWidth = 300 }
+                        .background(TranslucentBackground(material: .sidebar).ignoresSafeArea())
                 }
             }
             // Reach under the toolbar, so its buttons float on the same background.
             .background(TranslucentBackground().ignoresSafeArea())
-            .navigationSplitViewColumnWidth(min: 280, ideal: 560)
-            .dropDestination(for: URL.self) { urls, _ in
-                // Nothing can be added during a run.
-                guard !model.isCompressing else { return false }
-                model.add(urls)
-                return true
-            } isTargeted: { isDropTargeted = $0 && !model.isCompressing }
-            .overlay {
-                if isDropTargeted && !model.items.isEmpty {
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
-                        .padding(4)
-                        .allowsHitTesting(false)
-                }
-            }
             .toolbarBackground(.hidden, for: .windowToolbar)
             .toolbar {
-                Button { model.openPanel() } label: {
-                    Label("Open File", systemImage: "plus")
+                ToolbarItem {
+                    Button { model.openPanel() } label: {
+                        Label("Add Videos", systemImage: "plus")
+                    }
+                    .help("Add videos or folders")
+                    .disabled(model.isCompressing)
                 }
-                .help("Open videos or folders")
-                // Without a title, this keeps the close button on the right.
-                Spacer()
-                Button { model.close() } label: {
-                    Label("Close", systemImage: "xmark")
+                // Without a title, this keeps the other buttons on the right.
+                ToolbarItem { Spacer() }
+                ToolbarItem {
+                    Button { model.close() } label: {
+                        Label("Close", systemImage: "xmark")
+                    }
+                    .help(model.isBatch ? "Close these files" : "Close the current file")
+                    .disabled(model.items.isEmpty || model.isCompressing)
                 }
-                .help(model.isBatch ? "Close these files" : "Close the current file")
-                .disabled(model.items.isEmpty || model.isCompressing)
-            }
-        }
-        .inspector(isPresented: $showInspector) {
-            ProfileInspector()
-                .inspectorColumnWidth(min: 240, ideal: 300, max: 360)
-                .toolbar {
-                    Spacer()
+                if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
+                ToolbarItem {
                     Button { showInspector.toggle() } label: {
                         Label("Profile Settings", systemImage: "sidebar.right")
                     }
                     .help("Show or hide profile settings")
                 }
+            }
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 }
+        // The whole window takes files, not just the middle.
+        .dropDestination(for: URL.self) { urls, _ in
+            // Nothing can be added during a run.
+            guard !model.isCompressing else { return false }
+            model.add(urls)
+            return true
+        } isTargeted: { isDropTargeted = $0 && !model.isCompressing }
+        .overlay { DropOverlay(isTargeted: isDropTargeted) }
         .background(TitlelessWindow())
-        .sheet(item: $model.compareItem) { CompareView(item: $0) }
+        .sheet(item: $model.compareItem) { CompareView(item: $0, windowSize: windowSize).tint(Theme.violet) }
     }
 }
 
-// MARK: - Empty state
-
-struct DropZoneView: View {
+/// Covers the window while files are dragged over it.
+private struct DropOverlay: View {
     @Environment(AppModel.self) private var model
-    var isTargeted: Bool
+    let isTargeted: Bool
 
     var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "film.circle.fill")
-                .font(.system(size: 64, weight: .light))
-                .foregroundStyle(isTargeted ? Color.accentColor : .secondary)
-                .symbolEffect(.bounce, value: isTargeted)
-            VStack(spacing: 6) {
-                Text("Drop Videos or Folders Here")
-                    .font(.title2.weight(.semibold))
-                Text("They’re compressed with the “\(model.selectedProfile.name)” profile.")
-                    .foregroundStyle(.secondary)
+        ZStack {
+            if isTargeted {
+                Rectangle().fill(.regularMaterial)
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8, 6]))
+                    .padding(10)
+                VStack(spacing: 18) {
+                    Image(systemName: "film.circle.fill")
+                        .font(.system(size: 64, weight: .light))
+                        .foregroundStyle(Color.accentColor)
+                        .symbolEffect(.bounce, value: isTargeted)
+                    VStack(spacing: 6) {
+                        Text(model.settings.compressOnDrop ? "Drop to Compress" : "Drop to Add")
+                            .font(.title.weight(.semibold))
+                        Text(model.settings.compressOnDrop
+                            ? "They’re compressed with the “\(model.selectedProfile.name)” profile."
+                            : "Videos or whole folders")
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
-            Button("Choose Files…") { model.openPanel() }
-                .controlSize(.large)
-            Text(model.settings.destinationSummary)
-                .font(.caption)
-                .foregroundStyle(.tertiary)
         }
-        .multilineTextAlignment(.center)
-        .padding(40)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .background {
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
-                .foregroundStyle(isTargeted ? Color.accentColor : Color.secondary.opacity(0.35))
-                .background(
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(isTargeted ? Color.accentColor.opacity(0.08) : .clear)
-                )
-                .padding(20)
-        }
+        .ignoresSafeArea()
         .animation(.easeOut(duration: 0.15), value: isTargeted)
+        .allowsHitTesting(false)
     }
 }
 
@@ -159,88 +165,6 @@ struct FFmpegMissingView: View {
     }
 }
 
-// MARK: - Compress controls
-
-/// The Compress button with the profile picker centered below it, shown under the video.
-struct CompressControls: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        @Bindable var model = model
-        VStack(spacing: 12) {
-            if model.isCompressing {
-                Button(model.isCancelling ? "Cancelling…" : "Cancel") { model.cancel() }
-                    .controlSize(.extraLarge)
-                    .frame(minWidth: 140)
-                    .disabled(model.isCancelling)
-                    .keyboardShortcut(.cancelAction)
-            } else {
-                Button {
-                    model.compress()
-                } label: {
-                    Label(compressTitle, systemImage: "wand.and.stars")
-                        .frame(minWidth: 140)
-                }
-                .buttonStyle(CompressButtonStyle(size: .large))
-                .disabled(!model.canCompress)
-                .keyboardShortcut(.defaultAction)
-            }
-            Picker("Profile", selection: $model.selectedProfileID) {
-                ForEach(CompressionProfile.builtIns) { Text(model.displayName(of: $0)).tag($0.id) }
-            }
-            .labelsHidden()
-            .fixedSize()
-            .disabled(model.isCompressing)
-            let revertible = model.revertible
-            if !revertible.isEmpty {
-                Button {
-                    model.revert(revertible)
-                } label: {
-                    Label(revertTitle(revertible.count), systemImage: "arrow.uturn.backward")
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help(revertible.count == 1 ? "Move the compressed file to the Trash and restore the original" : "Move the compressed files to the Trash and restore the originals")
-            }
-            if model.isCompressing {
-                VStack(spacing: 3) {
-                    ProgressView(value: model.runProgress)
-                        .frame(width: 220)
-                    Text(progressText)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityElement(children: .combine)
-            }
-            if model.ffmpeg == nil {
-                Label("ffmpeg is not installed: brew install ffmpeg", systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var compressTitle: String {
-        guard model.isBatch else { return model.current?.isFinished == true ? "Compress Again" : "Compress" }
-        let count = model.compressibleCount
-        let files = count == 1 ? "1 File" : "\(count) Files"
-        return model.compressesAgain ? "Compress \(files) Again" : "Compress \(files)"
-    }
-
-    private func revertTitle(_ count: Int) -> String {
-        guard model.isBatch else { return "Revert to Original" }
-        return count == 1 ? "Revert 1 File to Original" : "Revert \(count) Files to Originals"
-    }
-
-    /// The time left once a run is projected to take a while, the percentage before.
-    private var progressText: String {
-        if let seconds = model.timeRemaining { return Format.timeRemaining(seconds) }
-        return "Compressing… \(Format.percent(model.runProgress))"
-    }
-}
-
 /// Hides the window title and lets the toolbar buttons float without a bar behind them.
 struct TitlelessWindow: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { WindowObserver() }
@@ -261,35 +185,15 @@ struct TitlelessWindow: NSViewRepresentable {
 
 /// The desktop showing through the window, like a sidebar.
 struct TranslucentBackground: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .underWindowBackground
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.material = .underWindowBackground
+        view.material = material
         view.blendingMode = .behindWindow
         view.state = .followsWindowActiveState
         return view
     }
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
-}
-
-enum Format {
-    static func bytes(_ count: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
-    }
-
-    static func percent(_ fraction: Double) -> String {
-        fraction.formatted(.percent.precision(.fractionLength(0)))
-    }
-
-    /// "About 40 seconds remaining", rounded so that it doesn't change every moment.
-    static func timeRemaining(_ seconds: TimeInterval) -> String {
-        let rounded = seconds < 60 ? max(5, (seconds / 5).rounded(.up) * 5) : (seconds / 60).rounded() * 60
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .full
-        formatter.allowedUnits = [.hour, .minute, .second]
-        formatter.maximumUnitCount = 2
-        formatter.includesApproximationPhrase = true
-        formatter.includesTimeRemainingPhrase = true
-        return formatter.string(from: rounded) ?? ""
-    }
 }

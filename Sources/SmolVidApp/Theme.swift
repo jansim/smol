@@ -56,3 +56,75 @@ struct CompressButtonStyle: ButtonStyle {
         }
     }
 }
+
+/// A round badge overlapping the corner of an original that was replaced: in the Trash, or gone from it.
+struct OriginalBadge: View {
+    let original: VideoItem.Original
+    var size: CGFloat = 32
+
+    var body: some View {
+        if original != .present {
+            Image(systemName: original.isGone ? "questionmark" : "trash.fill")
+                .font(.system(size: size * 0.47, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Circle().fill(original.color.gradient))
+                .overlay(Circle().strokeBorder(.white, lineWidth: size / 16))
+                .shadow(color: .black.opacity(0.3), radius: size / 16, y: size / 32)
+                .help(original.label)
+                .accessibilityLabel(original.label)
+        }
+    }
+}
+
+extension VideoItem.Original {
+    /// What happened to the original, for a file that was compressed.
+    var label: String {
+        switch self {
+        case .present: ""
+        case .inTrash: "In Trash"
+        case .deleted: "Original deleted"
+        case .missing: "Missing"
+        }
+    }
+
+    var color: Color { isGone ? .red : .orange }
+}
+
+enum Format {
+    static func bytes(_ count: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        // "0 KB" rather than "Zero KB".
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: count)
+    }
+
+    static func percent(_ fraction: Double) -> String {
+        fraction.formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    /// "−89%", for how much smaller a file got.
+    static func saved(_ fraction: Double) -> String { "−" + percent(fraction) }
+
+    /// "0:09.04": minutes, seconds and the frame within the second.
+    static func timecode(_ seconds: Double, frameRate: Double) -> String {
+        let rate = max(1, Int(frameRate.rounded()))
+        let frame = max(0, Int((seconds * frameRate + 0.001).rounded(.down)))
+        let whole = Int(Double(frame) / frameRate)
+        let rest = min(rate - 1, max(0, frame - Int((Double(whole) * frameRate).rounded(.up))))
+        return String(format: "%d:%02d.%02d", whole / 60, whole % 60, rest)
+    }
+
+    /// "About 40 seconds remaining", rounded so that it doesn't change every moment.
+    static func timeRemaining(_ seconds: TimeInterval) -> String {
+        let rounded = seconds < 60 ? max(5, (seconds / 5).rounded(.up) * 5) : (seconds / 60).rounded() * 60
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = [.hour, .minute, .second]
+        formatter.maximumUnitCount = 2
+        formatter.includesApproximationPhrase = true
+        formatter.includesTimeRemainingPhrase = true
+        return formatter.string(from: rounded) ?? ""
+    }
+}

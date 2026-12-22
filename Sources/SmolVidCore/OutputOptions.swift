@@ -34,6 +34,16 @@ public enum OutputLocation: Codable, Hashable, Sendable {
         }
     }
 
+    /// The parts of the name `destination(for:)` picks when that name is free: the original's name, the text
+    /// added to it (if any) and the file name extension with its dot.
+    public func nameParts(for input: URL, pathExtension: String? = nil) -> (base: String, suffix: String, ext: String) {
+        let base = input.deletingPathExtension().lastPathComponent
+        let ext = pathExtension ?? input.pathExtension
+        var added = ""
+        if case .sameFolder(let suffix) = self { added = suffix.isEmpty ? "-compressed" : suffix }
+        return (base, added, ext.isEmpty ? "" : ".\(ext)")
+    }
+
     static func unique(in folder: URL, base: String, ext: String, excluding taken: Set<URL> = []) -> URL {
         let fm = FileManager.default
         let taken = Set(taken.map(\.standardizedFileURL))
