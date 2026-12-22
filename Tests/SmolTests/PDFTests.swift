@@ -7,21 +7,7 @@ import XCTest
 @testable import SmolCore
 @testable import SmolPDF
 
-final class PDFTests: XCTestCase {
-    var dir: URL!
-
-    override func setUpWithError() throws {
-        // Keep fixtures inside the (git-ignored) build folder of the repo.
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        dir = root.appendingPathComponent(".build/test-fixtures/\(name.filter(\.isLetter))", isDirectory: true)
-        try? FileManager.default.removeItem(at: dir)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: dir)
-    }
-
+final class PDFTests: FileTests {
     func compress(
         input: URL, output: URL, settings: PDFSettings, password: String? = nil, keepOriginalIfLarger: Bool = true,
         progress: ((Double) -> Void)? = nil

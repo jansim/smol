@@ -49,8 +49,8 @@ std::vector<Entry> histogram(Raster const& image) {
         };
         std::unordered_map<uint32_t, Sum> counts;
         bool tooMany = false;
-        for (size_t i = 0; i < image.pixels.size(); i += 4) {
-            uint8_t const* p = image.pixels.data() + i;
+        for (size_t i = 0; i < image.px.size(); i += 4) {
+            uint8_t const* p = image.px.data() + i;
             uint32_t key = p[3] == 0 ? 0 : (p[0] & mask) << 24 | (p[1] & mask) << 16 | (p[2] & mask) << 8 | std::max(p[3] & mask, 1u);
             Sum& sum = counts[key];
             Color color = premultiplied(p);
@@ -155,27 +155,24 @@ double refine(std::vector<Entry> const& entries, std::vector<Color>& palette) {
 
 } // namespace
 
-Quantized quantize(Raster const& image, int colors, Progress const& progress) {
+Raster quantize(Raster const& image, int colors, double& error, Progress const& progress) {
     auto entries = histogram(image);
     progress.report(0.3);
     auto palette = cut(entries, size_t(colors));
-    double error = 0;
     for (int i = 0; i < 4; ++i) {
         error = refine(entries, palette);
         progress.report(0.35 + 0.05 * i);
     }
 
-    Quantized result;
-    result.error = std::sqrt(error / 4);
+    error = std::sqrt(error / 4);
+
+    std::vector<std::array<uint8_t, 4>> samples;
     for (Color& color : palette) {
         // Nothing that was opaque or transparent becomes almost that.
         float alpha = color[3] >= 253 ? 255.f : color[3] <= 2 ? 0.f : std::round(color[3]);
-        for (size_t c = 0; c < 3; ++c) {
-            float value = alpha > 0 ? std::clamp(color[c] * 255.f / color[3], 0.f, 255.f) : 0;
-            result.palette.push_back(uint8_t(std::lround(value)));
-        }
-        result.palette.push_back(uint8_t(alpha));
-        color = premultiplied(&result.palette[result.palette.size() - 4]);
+        auto sample = [&](size_t c) { return alpha > 0 ? uint8_t(std::lround(std::clamp(color[c] * 255.f / color[3], 0.f, 255.f))) : uint8_t(0); };
+        samples.push_back({sample(0), sample(1), sample(2), uint8_t(alpha)});
+        color = premultiplied(samples.back().data());
     }
 
     // The nearest color of each small cell of the color space, filled in as needed.
@@ -187,8 +184,8 @@ Quantized quantize(Raster const& image, int colors, Progress const& progress) {
         return size_t(cells[key]);
     };
 
-    size_t const width = size_t(image.width), height = size_t(image.height);
-    result.indices.resize(width * height);
+    size_t const width = size_t(image.w), height = size_t(image.h);
+    Raster result{image.w, image.h, 4, std::vector<uint8_t>(image.size())};
     std::vector<Color> errors(width + 2), below(width + 2);
     // Full strength makes flat areas noisy, which looks worse and compresses badly.
     float const strength = 0.8f;
@@ -198,7 +195,7 @@ Quantized quantize(Raster const& image, int colors, Progress const& progress) {
         bool const backwards = y % 2 == 1;
         for (size_t k = 0; k < width; ++k) {
             size_t x = backwards ? width - 1 - k : k;
-            uint8_t const* pixel = image.pixels.data() + (y * width + x) * 4;
+            uint8_t const* pixel = image.px.data() + (y * width + x) * 4;
             Color wanted = premultiplied(pixel), exact = wanted;
             // Transparent stays transparent, and passes no error on.
             if (pixel[3] != 0) {
@@ -206,7 +203,7 @@ Quantized quantize(Raster const& image, int colors, Progress const& progress) {
                 if (pixel[3] == 255) wanted[3] = 255;
             }
             size_t index = distance(palette[find(exact)], exact) == 0 ? find(exact) : find(wanted);
-            result.indices[y * width + x] = uint8_t(index);
+            std::copy_n(samples[index].data(), 4, result.px.data() + (y * width + x) * 4);
             if (pixel[3] == 0) continue;
             size_t ahead = backwards ? x : x + 2, behind = backwards ? x + 2 : x;
             for (size_t c = 0; c < 4; ++c) {

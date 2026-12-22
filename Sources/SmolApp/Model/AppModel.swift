@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 final class AppModel {
     static let shared = AppModel()
 
-    /// The kind of file the window shows, picked at its top right.
+    /// The kind of file the window shows, picked at its top.
     var kind: MediaKind {
         didSet { UserDefaults.standard.set(kind.rawValue, forKey: "kind") }
     }

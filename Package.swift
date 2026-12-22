@@ -27,6 +27,7 @@ let mozjpeg = """
 let qpdfHeaders = "../../Vendor/CQPDF/qpdf/include"
 let jpegHeaders = "../../Vendor/CJPEG/mozjpeg"
 let deflateHeaders = "../../Vendor/CDeflate/libdeflate"
+let pngHeaders = "../../Vendor/CPNG/lodepng"
 
 let package = Package(
     name: "smol",
@@ -56,6 +57,8 @@ let package = Package(
             ].map { "libdeflate/lib/\($0)" },
             cSettings: quiet + [.headerSearchPath("libdeflate")]
         ),
+        // lodepng: reads and writes PNGs in the smallest form that holds them; libdeflate compresses them.
+        .target(name: "CPNG", path: "Vendor/CPNG", sources: ["lodepng/lodepng.cpp"], cxxSettings: quietCXX),
         // qpdf: the PDF object model, stream filters, encryption and writer.
         .target(
             name: "CQPDF",
@@ -91,7 +94,7 @@ let package = Package(
             dependencies: ["CQPDF", "SmolCodecs"],
             cxxSettings: [.headerSearchPath(qpdfHeaders)]
         ),
-        .target(name: "SmolImageEngine", dependencies: ["SmolCodecs"]),
+        .target(name: "SmolImageEngine", dependencies: ["CPNG", "SmolCodecs"], cxxSettings: [.headerSearchPath(pngHeaders)]),
 
         // MARK: Modules
 
@@ -108,13 +111,7 @@ let package = Package(
         .executableTarget(name: "SmolApp", dependencies: ["SmolModules"]),
         .executableTarget(name: "smol", dependencies: ["SmolModules"]),
 
-        // MARK: Tests
-
-        .testTarget(name: "SmolCoreTests", dependencies: ["SmolModules"]),
-        .testTarget(name: "SmolVideoTests", dependencies: ["SmolModules"]),
-        .testTarget(name: "SmolAudioTests", dependencies: ["SmolModules"]),
-        .testTarget(name: "SmolImageTests", dependencies: ["SmolModules"]),
-        .testTarget(name: "SmolPDFTests", dependencies: ["SmolModules"]),
+        .testTarget(name: "SmolTests", dependencies: ["SmolModules"]),
     ],
     swiftLanguageModes: [.v5],
     cxxLanguageStandard: .cxx20

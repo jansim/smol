@@ -20,6 +20,24 @@ struct QualitySlider: View {
     }
 }
 
+/// Picks an audio bitrate.
+struct BitratePicker: View {
+    @Binding var bitrate: Int
+    let hint: String
+
+    var body: some View {
+        Picker(selection: $bitrate) {
+            // One that was set in another way is added.
+            ForEach(Set([32, 48, 64, 96, 128, 160, 192, 256, 320, bitrate]).sorted(), id: \.self) {
+                Text(verbatim: "\($0) kbit/s").tag($0)
+            }
+        } label: {
+            Text("Bitrate")
+            Text(hint)
+        }
+    }
+}
+
 /// A switch for a limit, and what to limit it to.
 struct LimitPicker: View {
     let title: String

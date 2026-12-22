@@ -113,47 +113,48 @@ struct ComparisonKeys: ViewModifier {
     }
 }
 
-/// Moves through what is played; and picks which side to hear.
-struct PlaybackPosition: View {
+/// Plays both files, moves through them, and picks which one to hear.
+struct PlaybackBar: View {
     @Bindable var players: SyncedPlayers
     /// The current time, written as suits the kind of file.
     let time: String
+    /// What the buttons next to Play do: their titles and symbols, and the move itself, as with `ComparisonKeys`.
+    let back: (title: String, symbol: String)
+    let forward: (title: String, symbol: String)
+    let move: (Int) -> Void
 
     var body: some View {
-        Text(time)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            HStack(spacing: 4) {
+                button(back.title, back.symbol) { move(-1) }
+                button(players.isPlaying ? "Pause" : "Play", players.isPlaying ? "pause.fill" : "play.fill") {
+                    players.togglePlayback()
+                }
+                button(forward.title, forward.symbol) { move(1) }
+            }
+            label(time)
+            Slider(
+                value: Binding(get: { players.time }, set: { players.seek(to: $0) }), in: 0...max(players.duration, 0.1)
+            ) { Text("Position") }
+                .labelsHidden()
+            label(MediaInfo.formatDuration(players.duration))
+            Picker("Sound", selection: $players.listensToCompressed) {
+                Text("Original").tag(false)
+                Text("Compressed").tag(true)
+            }
+            .pickerStyle(.segmented)
             .fixedSize()
-        Slider(
-            value: Binding(get: { players.time }, set: { players.seek(to: $0) }), in: 0...max(players.duration, 0.1)
-        ) { Text("Position") }
-            .labelsHidden()
-        Text(MediaInfo.formatDuration(players.duration))
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .fixedSize()
-        Picker("Sound", selection: $players.listensToCompressed) {
-            Text("Original").tag(false)
-            Text("Compressed").tag(true)
+            .help("Which one to hear")
         }
-        .pickerStyle(.segmented)
-        .fixedSize()
-        .help("Which one to hear")
-    }
-}
-
-struct PlaybackButton: View {
-    let title: String
-    let symbol: String
-    let action: () -> Void
-
-    init(_ title: String, _ symbol: String, action: @escaping () -> Void) {
-        self.title = title
-        self.symbol = symbol
-        self.action = action
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
-    var body: some View {
+    private func label(_ time: String) -> some View {
+        Text(time).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+    }
+
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
                 .labelStyle(.iconOnly)

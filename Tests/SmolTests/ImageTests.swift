@@ -9,23 +9,7 @@ import UniformTypeIdentifiers
 #endif
 
 /// The images are made, and their pixels read, with ffmpeg.
-final class ImageTests: XCTestCase {
-    var dir: URL!
-    var ffmpeg: FFmpeg!
-
-    override func setUpWithError() throws {
-        guard let found = FFmpeg.locate() else { throw XCTSkip("ffmpeg is not installed") }
-        ffmpeg = found
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        dir = root.appendingPathComponent(".build/test-fixtures/image-\(name.filter(\.isLetter))", isDirectory: true)
-        try? FileManager.default.removeItem(at: dir)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        if let dir { try? FileManager.default.removeItem(at: dir) }
-    }
-
+final class ImageTests: FFmpegTests {
     enum Content: String {
         case photo = "gradients=size=900x600:duration=1:rate=1:seed=3:nb_colors=6,format=yuv444p,noise=alls=9:all_seed=1,format=rgb24"
         case graphics = "smptebars=size=900x600:duration=1:rate=1,format=rgb24"
@@ -34,20 +18,17 @@ final class ImageTests: XCTestCase {
 
     func makeImage(named name: String, _ content: Content = .photo, extra: [String] = []) throws -> URL {
         let url = dir.appendingPathComponent(name)
-        let args = ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", content.rawValue, "-frames:v", "1"] + extra + ["-update", "1", url.path]
-        let result = try FFmpeg.run(ffmpeg.ffmpeg, args)
-        XCTAssertEqual(result.status, 0, String(decoding: result.stderr, as: UTF8.self))
+        let args = ["-f", "lavfi", "-i", content.rawValue, "-frames:v", "1"] + extra + ["-update", "1", url.path]
+        try runFFmpeg(args)
         return url
     }
 
     func compress(_ input: URL, _ settings: ImageSettings, keep: Bool = true) throws -> CompressionResult {
-        let info = try ImageSettings.inspect(input, password: nil)
-        let output = OutputLocation.default.destination(for: input, pathExtension: settings.outputExtension(for: input, info: info))
-        return try Compressor.compress(input: input, output: output, settings: settings, keepOriginalIfLarger: keep)
+        try compressed(input, settings, keep: keep)
     }
 
     func pixels(_ url: URL, format: String = "rgba") throws -> Data {
-        try FFmpeg.run(ffmpeg.ffmpeg, ["-nostdin", "-v", "error", "-i", url.path, "-f", "rawvideo", "-pix_fmt", format, "-"]).stdout
+        try runFFmpeg(["-i", url.path, "-f", "rawvideo", "-pix_fmt", format, "-"])
     }
 
     func size(_ url: URL) throws -> [Int?] {
@@ -109,8 +90,7 @@ final class ImageTests: XCTestCase {
     func testDeinterlaces() throws {
         let input = try makeImage(named: "plain.png", .graphics)
         let interlaced = dir.appendingPathComponent("interlaced.png")
-        let made = try FFmpeg.run(ffmpeg.ffmpeg, ["-nostdin", "-v", "error", "-i", input.path, "-flags", "+ildct", interlaced.path])
-        XCTAssertEqual(made.status, 0)
+        try runFFmpeg(["-i", input.path, "-flags", "+ildct", interlaced.path])
         XCTAssertEqual(try Data(contentsOf: interlaced)[28], 1, "the fixture is interlaced")
         let result = try compress(interlaced, .preset(.lossless), keep: false)
         XCTAssertEqual(try Data(contentsOf: result.outputURL)[28], 0)
@@ -143,10 +123,9 @@ final class ImageTests: XCTestCase {
 
     func testRejectsAnimationsAndDamagedFiles() throws {
         let animated = dir.appendingPathComponent("animated.png")
-        let made = try FFmpeg.run(ffmpeg.ffmpeg, [
-            "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=100x100:rate=5:duration=1", "-f", "apng", animated.path,
+        try runFFmpeg([
+            "-f", "lavfi", "-i", "testsrc2=size=100x100:rate=5:duration=1", "-f", "apng", animated.path,
         ])
-        XCTAssertEqual(made.status, 0)
         XCTAssertThrowsError(try compress(animated, .preset(.medium))) {
             guard case .unsupported = $0 as? CompressionError else { return XCTFail("\($0)") }
         }

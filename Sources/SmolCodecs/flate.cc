@@ -87,13 +87,4 @@ Bytes pngPredict(uint8_t const* data, size_t rows, size_t row_bytes, size_t bpp)
     return out;
 }
 
-bool inflate(void const* data, size_t size, Bytes& out) {
-    std::unique_ptr<libdeflate_decompressor, void (*)(libdeflate_decompressor*)> decompressor(
-        libdeflate_alloc_decompressor(), libdeflate_free_decompressor);
-    if (!decompressor) throw std::bad_alloc();
-    size_t written = 0;
-    auto status = libdeflate_zlib_decompress(decompressor.get(), data, size, out.data(), out.size(), &written);
-    return status == LIBDEFLATE_SUCCESS && written == out.size();
-}
-
 } // namespace smol

@@ -4,46 +4,27 @@ import XCTest
 @testable import SmolCore
 @testable import SmolFFmpeg
 
-final class AudioTests: XCTestCase {
-    var dir: URL!
-    var ffmpeg: FFmpeg!
-
-    override func setUpWithError() throws {
-        guard let found = FFmpeg.locate() else { throw XCTSkip("ffmpeg is not installed") }
-        ffmpeg = found
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        dir = root.appendingPathComponent(".build/test-fixtures/audio-\(name.filter(\.isLetter))", isDirectory: true)
-        try? FileManager.default.removeItem(at: dir)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        if let dir { try? FileManager.default.removeItem(at: dir) }
-    }
-
+final class AudioTests: FFmpegTests {
     /// A stereo tone with some noise; the extension picks the format.
     func makeAudio(named name: String, seconds: Int = 5, cover: Bool = false, extra: [String] = []) throws -> URL {
         let url = dir.appendingPathComponent(name)
-        var args = ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=\(seconds)",
+        var args = ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=\(seconds)",
                     "-f", "lavfi", "-i", "anoisesrc=amplitude=0.05:sample_rate=44100:seed=1:duration=\(seconds)"]
         if cover { args += ["-f", "lavfi", "-i", "testsrc2=size=600x600:duration=1:rate=1"] }
         args += ["-filter_complex", "[0][1]amix,aformat=channel_layouts=stereo[a]", "-map", "[a]"]
         if cover { args += ["-map", "2", "-c:v", "png", "-disposition:v", "attached_pic"] }
         args += ["-metadata", "title=A Tune"] + extra + [url.path]
-        let result = try FFmpeg.run(ffmpeg.ffmpeg, args)
-        XCTAssertEqual(result.status, 0, String(decoding: result.stderr, as: UTF8.self))
+        try runFFmpeg(args)
         return url
     }
 
-    func compress(_ input: URL, _ settings: AudioSettings) throws -> CompressionResult {
-        let info = try AudioSettings.inspect(input, password: nil)
-        let output = OutputLocation.default.destination(for: input, pathExtension: settings.outputExtension(for: input, info: info))
-        return try Compressor.compress(input: input, output: output, settings: settings)
+    func compress(_ input: URL, _ settings: AudioSettings, keep: Bool = true) throws -> CompressionResult {
+        try compressed(input, settings, keep: keep)
     }
 
     /// The decoded samples.
     func samples(_ url: URL) throws -> Data {
-        try FFmpeg.run(ffmpeg.ffmpeg, ["-nostdin", "-v", "error", "-i", url.path, "-map", "0:a", "-f", "s16le", "-"]).stdout
+        try runFFmpeg(["-i", url.path, "-map", "0:a", "-f", "s16le", "-"])
     }
 
     func testCompressesToAAC() throws {

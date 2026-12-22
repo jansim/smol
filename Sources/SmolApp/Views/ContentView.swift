@@ -5,10 +5,7 @@ struct ContentView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        WindowContent()
-            .environment(app.workspace)
-            .environment(\.theme, app.kind.theme)
-            .tint(app.kind.theme.base)
+        WindowContent().showing(app.workspace)
     }
 }
 
@@ -24,7 +21,7 @@ private struct WindowContent: View {
     var body: some View {
         @Bindable var model = model
         NavigationSplitView {
-            FileHistorySidebar()
+            KindCrossfade { FileHistorySidebar() }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 380)
         } detail: {
             // A split view rather than .inspector: macOS 27 counts an inspector's width twice, which makes the
@@ -32,16 +29,11 @@ private struct WindowContent: View {
             HSplitView {
                 VStack(spacing: 0) {
                     LeftoversBar()
-                    if model.isMissingTool && model.items.isEmpty {
-                        FFmpegMissingView()
-                    } else {
-                        if model.isBatch {
-                            BatchView().id(model.kind)
-                        } else {
-                            SingleFileView(item: model.current).id(model.kind)
-                        }
+                    KindCrossfade { FilesView() }
+                    if !model.needsTool {
                         CompressControls()
                             .padding(.vertical, 16)
+                            .animation(.kindChange, value: model.kind)
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: app.leftovers.keys.count)
@@ -63,14 +55,13 @@ private struct WindowContent: View {
             .background(TranslucentBackground().ignoresSafeArea())
             .toolbarBackground(.hidden, for: .windowToolbar)
             .toolbar {
-                ToolbarItem {
+                ToolbarItem(placement: .navigation) {
                     Button { app.openPanel() } label: {
                         Label("Add Files", systemImage: "plus")
                     }
                     .help("Add files or folders")
                 }
-                // Without a title, this keeps the other buttons on the right.
-                ToolbarItem { Spacer() }
+                ToolbarItem(placement: .principal) { KindSwitcher() }
                 ToolbarItem {
                     Button { model.close() } label: {
                         Label("Close", systemImage: "xmark")
@@ -85,8 +76,6 @@ private struct WindowContent: View {
                     }
                     .help("Show or hide profile settings")
                 }
-                if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
-                ToolbarItem { KindSwitcher() }
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { windowSize = $0 }
@@ -96,8 +85,23 @@ private struct WindowContent: View {
         } isTargeted: { isDropTargeted = $0 }
         .overlay { DropOverlay(isTargeted: isDropTargeted) }
         .background(TitlelessWindow())
-        .sheet(item: $model.compareItem) { CompareView(item: $0, windowSize: windowSize).environment(\.theme, model.kind.theme).tint(model.kind.theme.base) }
-        .sheet(item: $model.unlockItem) { PasswordSheet(item: $0).environment(model).environment(\.theme, model.kind.theme).tint(model.kind.theme.base) }
+        .sheet(item: $model.compareItem) { CompareView(item: $0, windowSize: windowSize).showing(model) }
+        .sheet(item: $model.unlockItem) { PasswordSheet(item: $0).showing(model) }
+    }
+}
+
+/// The files of the workspace, or a place to drop some.
+private struct FilesView: View {
+    @Environment(Workspace.self) private var model
+
+    var body: some View {
+        if model.needsTool {
+            FFmpegMissingView()
+        } else if model.isBatch {
+            BatchView()
+        } else {
+            SingleFileView(item: model.current)
+        }
     }
 }
 
@@ -197,6 +201,8 @@ struct TitlelessWindow: NSViewRepresentable {
             window.titlebarAppearsTransparent = true
             window.titlebarSeparatorStyle = .none
             window.toolbar?.showsBaselineSeparator = false
+            // Otherwise the suffix is selected when the window opens, ready to be overwritten by accident.
+            DispatchQueue.main.async { window.makeFirstResponder(nil) }
         }
     }
 }

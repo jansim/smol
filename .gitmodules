@@ -10,3 +10,7 @@
 	path = Vendor/CDeflate/libdeflate
 	url = https://github.com/ebiggers/libdeflate.git
 	shallow = true
+[submodule "Vendor/CPNG/lodepng"]
+	path = Vendor/CPNG/lodepng
+	url = https://github.com/lvandeve/lodepng.git
+	shallow = true

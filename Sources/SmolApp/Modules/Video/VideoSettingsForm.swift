@@ -4,8 +4,6 @@ import SwiftUI
 struct VideoSettingsForm: View {
     @Binding var settings: VideoSettings
 
-    private static let bitrates = [48, 64, 96, 128, 160, 192, 256, 320]
-
     var body: some View {
         Section("Video") {
             Toggle("Re-encode video", isOn: $settings.reencodeVideo)
@@ -30,15 +28,8 @@ struct VideoSettingsForm: View {
         }
         Section("Audio") {
             Toggle("Remove audio", isOn: $settings.removeAudio)
-            Picker(selection: $settings.audioBitrate) {
-                ForEach(Set(Self.bitrates + [settings.audioBitrate]).sorted(), id: \.self) {
-                    Text(verbatim: "\($0) kbit/s").tag($0)
-                }
-            } label: {
-                Text("Bitrate")
-                Text("AAC, per stereo pair; audio at a lower bitrate is kept as it is")
-            }
-            .disabled(settings.removeAudio || !settings.reencodeVideo)
+            BitratePicker(bitrate: $settings.audioBitrate, hint: "AAC, per stereo pair; audio at a lower bitrate is kept as it is")
+                .disabled(settings.removeAudio || !settings.reencodeVideo)
         }
         Section("File") {
             Toggle("Remove metadata", isOn: $settings.removeMetadata)

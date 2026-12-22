@@ -31,18 +31,10 @@ struct AudioComparison: View {
                 .padding(16)
             }
             if let players {
-                HStack(spacing: 12) {
-                    HStack(spacing: 4) {
-                        PlaybackButton("Back 5 Seconds", "gobackward.5") { players.skip(-5) }
-                        PlaybackButton(players.isPlaying ? "Pause" : "Play", players.isPlaying ? "pause.fill" : "play.fill") {
-                            players.togglePlayback()
-                        }
-                        PlaybackButton("Forward 5 Seconds", "goforward.5") { players.skip(5) }
-                    }
-                    PlaybackPosition(players: players, time: MediaInfo.formatDuration(players.time))
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                PlaybackBar(
+                    players: players, time: MediaInfo.formatDuration(players.time),
+                    back: ("Back 5 Seconds", "gobackward.5"), forward: ("Forward 5 Seconds", "goforward.5")
+                ) { players.skip(Double($0) * 5) }
             }
             Divider()
             ComparisonFooter(item: item)

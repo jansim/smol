@@ -36,36 +36,15 @@ public enum ImageFormat: String, Codable, CaseIterable, Hashable, Sendable, Iden
 /// Compresses images: JPEG and PNG with the engine in Sources/SmolImageEngine, others with macOS.
 public struct ImageSettings: CompressionSettings {
     /// Allow changes to the pixels. When false, images are only stored more efficiently (lossless).
-    public var recompress: Bool
+    public var recompress = true
     /// 0 (smallest) ... 1 (best).
-    public var quality: Double
+    public var quality = 0.75
     /// Scale images down so that their longer side is at most this many pixels. `nil` keeps the size.
     public var maxSize: Int?
     /// Convert images to this format. `nil` keeps each image's own, where it can be written.
     public var format: ImageFormat?
     /// Camera details, location, comments and the like. The color profile and the orientation stay.
-    public var removeMetadata: Bool
-
-    public init(
-        recompress: Bool = true, quality: Double = 0.75, maxSize: Int? = nil, format: ImageFormat? = nil, removeMetadata: Bool = false
-    ) {
-        self.recompress = recompress
-        self.quality = quality
-        self.maxSize = maxSize
-        self.format = format
-        self.removeMetadata = removeMetadata
-    }
-
-    /// Settings added later are missing from saved ones and take their defaults.
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let defaults = ImageSettings()
-        recompress = try c.decodeIfPresent(Bool.self, forKey: .recompress) ?? defaults.recompress
-        quality = try c.decodeIfPresent(Double.self, forKey: .quality) ?? defaults.quality
-        maxSize = try c.decodeIfPresent(Int.self, forKey: .maxSize)
-        format = try c.decodeIfPresent(ImageFormat.self, forKey: .format)
-        removeMetadata = try c.decodeIfPresent(Bool.self, forKey: .removeMetadata) ?? defaults.removeMetadata
-    }
+    public var removeMetadata = false
 
     public static func preset(_ level: CompressionLevel) -> ImageSettings {
         switch level {

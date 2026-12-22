@@ -58,7 +58,7 @@ final class Workspace: Identifiable {
         var customized: [CompressionLevel: any CompressionSettings] = [:]
         for (name, data) in defaults.dictionary(forKey: customizedKey) as? [String: Data] ?? [:] {
             guard let level = CompressionLevel(rawValue: name) else { continue }
-            customized[level] = try? JSONDecoder().decode(kind.module, from: data)
+            customized[level] = try? kind.module.restore(data)
         }
         if !customized.isEmpty { self.customized = customized }
     }
@@ -173,6 +173,9 @@ final class Workspace: Identifiable {
 
     /// Whether the program that does the compressing isn't installed.
     var isMissingTool: Bool { kind.module.usesFFmpeg && tools.ffmpeg == nil }
+
+    /// Whether there is nothing to show but how to install it.
+    var needsTool: Bool { isMissingTool && items.isEmpty }
 
     /// Checks again where the originals are, e.g. after the Trash was emptied.
     func locateOriginals() {

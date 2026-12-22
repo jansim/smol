@@ -4,46 +4,24 @@ import XCTest
 @testable import SmolFFmpeg
 @testable import SmolVideo
 
-final class VideoTests: XCTestCase {
-    var dir: URL!
-    var ffmpeg: FFmpeg!
-
-    override func setUpWithError() throws {
-        guard let found = FFmpeg.locate() else { throw XCTSkip("ffmpeg is not installed") }
-        ffmpeg = found
-        // Keep fixtures inside the (git-ignored) build folder of the repo.
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        dir = root.appendingPathComponent(".build/test-fixtures/\(name.filter(\.isLetter))", isDirectory: true)
-        try? FileManager.default.removeItem(at: dir)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        if let dir { try? FileManager.default.removeItem(at: dir) }
-    }
-
+final class VideoTests: FFmpegTests {
     /// A test video: moving test patterns with a tone, encoded at a needlessly high quality.
     func makeVideo(
         named name: String, width: Int = 1280, height: Int = 720, fps: Int = 30, seconds: Double = 3,
         audio: Bool = true, extra: [String] = []
     ) throws -> URL {
         let url = dir.appendingPathComponent(name)
-        var args = ["-nostdin", "-v", "error", "-y",
-                    "-f", "lavfi", "-i", "testsrc2=size=\(width)x\(height):rate=\(fps):duration=\(seconds)"]
+        var args = ["-f", "lavfi", "-i", "testsrc2=size=\(width)x\(height):rate=\(fps):duration=\(seconds)"]
         if audio { args += ["-f", "lavfi", "-i", "sine=frequency=440:duration=\(seconds)"] }
         args += ["-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p"]
         if audio { args += ["-c:a", "aac", "-b:a", "320k"] }
         args += extra + [url.path]
-        let result = try FFmpeg.run(ffmpeg.ffmpeg, args)
-        XCTAssertEqual(result.status, 0, String(decoding: result.stderr, as: UTF8.self))
+        try runFFmpeg(args)
         return url
     }
 
     func compress(_ input: URL, _ settings: VideoSettings, keep: Bool = true, progress: ((Double) -> Void)? = nil) throws -> CompressionResult {
-        let output = OutputLocation.default.destination(
-            for: input, pathExtension: settings.outputExtension(for: input, info: nil)
-        )
-        return try Compressor.compress(input: input, output: output, settings: settings, keepOriginalIfLarger: keep, progress: progress)
+        try compressed(input, settings, keep: keep, progress: progress)
     }
 
     func testCompressesVideo() throws {
@@ -97,8 +75,7 @@ final class VideoTests: XCTestCase {
         // Stored landscape, shown portrait, like videos filmed with a phone held upright.
         let stored = try makeVideo(named: "stored.mov", width: 1280, height: 720, audio: false)
         let input = dir.appendingPathComponent("phone.mov")
-        let rotated = try FFmpeg.run(ffmpeg.ffmpeg, ["-nostdin", "-v", "error", "-display_rotation", "90", "-i", stored.path, "-c", "copy", input.path])
-        XCTAssertEqual(rotated.status, 0)
+        try runFFmpeg(["-display_rotation", "90", "-i", stored.path, "-c", "copy", input.path])
         XCTAssertEqual(try ffmpeg.probe(input, as: .video).displaySize?.width, 720)
         var settings = VideoSettings.preset(.medium)
         settings.maxResolution = 360
@@ -164,14 +141,12 @@ final class VideoTests: XCTestCase {
     /// track. Such tracks are left out instead of failing; here ALAC stands in for APAC.
     func testLeavesOutAudioFFmpegCannotDecode() throws {
         let input = dir.appendingPathComponent("iphone.mov")
-        let made = try FFmpeg.run(ffmpeg.ffmpeg, [
-            "-nostdin", "-v", "error", "-y",
+        try runFFmpeg([
             "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
             "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
             "-map", "0", "-map", "1", "-map", "1",
             "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", "-c:a:0", "alac", "-c:a:1", "aac", input.path,
         ])
-        XCTAssertEqual(made.status, 0, String(decoding: made.stderr, as: UTF8.self))
         let info = try ffmpeg.probe(input, as: .video)
         XCTAssertEqual(info.audio.map(\.codec), ["alac", "aac"])
         var decodable = try XCTUnwrap(ffmpeg.decodableCodecs())
@@ -291,8 +266,7 @@ final class VideoTests: XCTestCase {
             XCTAssertEqual($0 as? CompressionError, .cannotOpen(.video))
         }
         let audio = dir.appendingPathComponent("tone.m4a")
-        let made = try FFmpeg.run(ffmpeg.ffmpeg, ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", audio.path])
-        XCTAssertEqual(made.status, 0)
+        try runFFmpeg(["-f", "lavfi", "-i", "sine=duration=1", audio.path])
         XCTAssertThrowsError(try compress(audio, .preset(.medium))) {
             XCTAssertEqual($0 as? CompressionError, .nothingToCompress(.video))
         }
@@ -358,7 +332,7 @@ final class VideoTests: XCTestCase {
     }
 
     func testDecodesSettingsSavedBeforeNewOnes() throws {
-        let settings = try JSONDecoder().decode(VideoSettings.self, from: Data(#"{"quality":0.4}"#.utf8))
+        let settings = try VideoSettings.restore(Data(#"{"quality":0.4}"#.utf8))
         XCTAssertEqual(settings.quality, 0.4)
         XCTAssertEqual(settings.codec, .h264)
         XCTAssertNil(settings.maxResolution)

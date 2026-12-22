@@ -71,7 +71,7 @@ final class CoreTests: XCTestCase {
                 XCTAssertFalse(settings.summary.isEmpty)
                 XCTAssertFalse(settings.shortSummary.isEmpty)
                 let data = try JSONEncoder().encode(settings)
-                XCTAssertEqual(AnyHashable(try JSONDecoder().decode(kind.module, from: data)), AnyHashable(settings))
+                XCTAssertEqual(AnyHashable(try kind.module.restore(data)), AnyHashable(settings))
             }
         }
     }

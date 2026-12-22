@@ -13,7 +13,7 @@ smol replaces [smol-pdf](https://github.com/jansim/smol-pdf) and smol-vid, and t
 
 ## One type at a time
 
-The switcher at the top right picks the type of file the window is for, and with it the colors, which are
+The switcher at the top picks the type of file the window is for, and with it the colors, which are
 those of the fish in the icon: PDF (red), images (green), audio (yellow) and video (purple). ⌘1 to ⌘4 switch
 too. Usually you don't have to: smol switches by itself to the type of the files you drop.
 
@@ -128,7 +128,7 @@ batches, history, the dial, the stage and the comparison's zoom. What differs is
 | `Sources/SmolImageEngine`, `SmolPDFEngine`, `SmolCodecs` | C++ engines for JPEG, PNG and PDF |
 | `Sources/SmolApp` | SwiftUI app: `Model`, the shared `Views`, and per type in `Modules` its settings form, thumbnail and comparison |
 | `Sources/smol` | Command-line tool |
-| `Vendor/` | [qpdf](https://github.com/qpdf/qpdf), [MozJPEG](https://github.com/mozilla/mozjpeg) and [libdeflate](https://github.com/ebiggers/libdeflate) |
+| `Vendor/` | [qpdf](https://github.com/qpdf/qpdf), [MozJPEG](https://github.com/mozilla/mozjpeg), [libdeflate](https://github.com/ebiggers/libdeflate) and [LodePNG](https://github.com/lvandeve/lodepng) |
 
 To add a type, add a case to `MediaKind`, a module that implements `CompressionSettings`, and its colors and
 views in `Sources/SmolApp/Modules`. To add an image format, add an `ImageCodec`.
@@ -141,7 +141,7 @@ unless it already is at a lower one. Lossless audio turns uncompressed audio int
 
 **Images.** JPEGs are encoded with MozJPEG; lossless only stores their coefficients more efficiently. PNGs are
 reduced to a palette with dithering when that stays close enough to the original for the chosen quality,
-filtered and packed with libdeflate; lossless picks the smallest exact form. HEIC is written by macOS, which
+stored in the smallest form by LodePNG and packed with libdeflate; lossless does only that. HEIC is written by macOS, which
 also reads the formats that are converted: TIFF, BMP and WebP become JPEG, or PNG when they have transparent
 parts. Color profiles and orientation always stay.
 
@@ -162,6 +162,6 @@ for black-and-white scans, as 1-bit images, whenever that makes them smaller.
 
 ## Licenses
 
-smol is MIT-licensed. It includes qpdf (Apache 2.0), MozJPEG (IJG and BSD-style licenses) and libdeflate (MIT),
-whose licenses are in the app under `Contents/Resources/Licenses`. It doesn't include ffmpeg; it runs the one
+smol is MIT-licensed. It includes qpdf (Apache 2.0), MozJPEG (IJG and BSD-style licenses), libdeflate (MIT)
+and LodePNG (zlib license), whose licenses are in the app under `Contents/Resources/Licenses`. It doesn't include ffmpeg; it runs the one
 you installed, under that one's license (LGPL or GPL, depending on how it was built).

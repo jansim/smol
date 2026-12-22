@@ -129,8 +129,8 @@ Bytes compressJPEG(Bytes const& data, SmolImageOptions const& options, Progress 
                 size_t count = size_t(info.width) * size_t(info.height) * size_t(info.components);
                 scaled = Raster{info.width, info.height, info.components, {samples, samples + count}};
                 pixels.reset();
-                scaled = downscale(scaled, width, height, false);
-                samples = scaled.pixels.data();
+                scaled = downscale(scaled, width, height);
+                samples = scaled.px.data();
             }
             progress.report(0.65);
             int quality = std::clamp(int(std::lround(options.quality * 100)), 1, 100);

@@ -60,6 +60,7 @@ cp Vendor/CQPDF/qpdf/LICENSE.txt "$LICENSES/qpdf-LICENSE.txt"
 cp Vendor/CQPDF/qpdf/NOTICE.md "$LICENSES/qpdf-NOTICE.md"
 cp Vendor/CJPEG/mozjpeg/LICENSE.md "$LICENSES/mozjpeg-LICENSE.md"
 cp Vendor/CJPEG/mozjpeg/README.ijg "$LICENSES/mozjpeg-README.ijg"
+cp Vendor/CPNG/lodepng/LICENSE "$LICENSES/lodepng-LICENSE.txt"
 cp Vendor/CDeflate/libdeflate/COPYING "$LICENSES/libdeflate-COPYING.txt"
 codesign --force --sign - "$APP"
 

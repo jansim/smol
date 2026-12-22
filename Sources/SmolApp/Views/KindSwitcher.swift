@@ -1,74 +1,86 @@
 import SmolModules
 import SwiftUI
 
-/// Picks the kind of file the window shows, and with it its colors: a row of symbols, the selected one
-/// with its name. A dot marks kinds that are being compressed meanwhile.
+/// Picks the kind of file the window shows, and with it its colors. The selection slides between the symbols,
+/// which stay where they are. A dot marks kinds that are being compressed meanwhile.
 struct KindSwitcher: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var namespace
+    @State private var hovered: MediaKind?
+
+    private static let segment = CGSize(width: 40, height: 28)
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(MediaKind.allCases) { kind in
-                Segment(kind: kind, isSelected: app.kind == kind, isBusy: app[kind].isCompressing, namespace: namespace) {
-                    app.kind = kind
-                }
+        let kinds = MediaKind.allCases, theme = app.kind.theme
+        HStack(spacing: 0) {
+            ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
+                segment(kind, shortcut: index + 1)
             }
+        }
+        .background(alignment: .leading) {
+            Capsule()
+                .fill(LinearGradient(colors: [theme.base, theme.deep], startPoint: .top, endPoint: .bottom))
+                .frame(width: Self.segment.width, height: Self.segment.height)
+                .offset(x: Double(kinds.firstIndex(of: app.kind) ?? 0) * Self.segment.width)
         }
         .padding(3)
         .background { if #unavailable(macOS 26) { Capsule().fill(.quaternary.opacity(0.6)) } }
-        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.8), value: app.kind)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: app.kind)
+        .animation(.easeOut(duration: 0.12), value: hovered)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("File type")
     }
 
-    private struct Segment: View {
-        let kind: MediaKind
-        let isSelected: Bool
-        let isBusy: Bool
-        let namespace: Namespace.ID
-        let select: () -> Void
-        @State private var isHovering = false
-
-        var body: some View {
-            let theme = kind.theme
-            Button(action: select) {
-                HStack(spacing: 5) {
-                    Image(systemName: kind.symbol)
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 18)
-                    if isSelected {
-                        Text(kind.title)
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            // The same for all, so that the buttons next to the switcher stay where they are.
-                            .frame(width: 44)
-                    }
-                }
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : isHovering ? AnyShapeStyle(theme.text) : AnyShapeStyle(.secondary))
-                .padding(.horizontal, isSelected ? 10 : 7)
-                .frame(height: 24)
-                .background {
-                    if isSelected {
-                        Capsule()
-                            .fill(LinearGradient(colors: [theme.base, theme.deep], startPoint: .top, endPoint: .bottom))
-                            .matchedGeometryEffect(id: "selection", in: namespace)
-                    }
-                }
+    private func segment(_ kind: MediaKind, shortcut: Int) -> some View {
+        let isSelected = app.kind == kind, isBusy = app[kind].isCompressing
+        return Button { app.kind = kind } label: {
+            Image(systemName: kind.symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isSelected ? Color.white : hovered == kind ? kind.theme.text : .secondary)
+                .frame(width: Self.segment.width, height: Self.segment.height)
                 .overlay(alignment: .topTrailing) {
                     if isBusy, !isSelected {
-                        Circle().fill(theme.base).frame(width: 7, height: 7).offset(x: -2, y: 1)
+                        Circle().fill(kind.theme.base).frame(width: 7, height: 7).offset(x: -6, y: 3)
                     }
                 }
-                .contentShape(.capsule)
-            }
-            .buttonStyle(.plain)
-            .onHover { isHovering = $0 }
-            .help(isBusy ? "\(kind.title) (compressing)" : kind.title)
-            .accessibilityLabel(kind.title)
-            .accessibilityValue(isBusy ? "Compressing" : "")
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .onHover { isHovering in
+            if isHovering { hovered = kind } else if hovered == kind { hovered = nil }
+        }
+        .help("\(kind.title)\(isBusy ? ", compressing" : "") (⌘\(shortcut))")
+        .accessibilityLabel(kind.title)
+        .accessibilityValue(isBusy ? "Compressing" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Fades from one kind's content to the other's when the kind changes. Each keeps its own workspace and
+/// colors while it fades.
+struct KindCrossfade<Content: View>: View {
+    @Environment(AppModel.self) private var app
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ZStack {
+            ForEach([app.kind]) { kind in
+                content().showing(app[kind]).transition(.opacity)
+            }
+        }
+        .animation(.kindChange, value: app.kind)
+    }
+}
+
+extension Animation {
+    /// How everything but the switcher itself turns from one kind into another.
+    static let kindChange = Animation.easeInOut(duration: 0.22)
+}
+
+extension View {
+    /// Works on a workspace, in the colors of its kind.
+    func showing(_ workspace: Workspace) -> some View {
+        environment(workspace).environment(\.theme, workspace.kind.theme).tint(workspace.kind.theme.base)
     }
 }
 

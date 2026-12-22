@@ -51,6 +51,15 @@ public protocol CompressionSettings: Codable, Hashable, Sendable {
 
 extension CompressionSettings {
     public static var usesFFmpeg: Bool { false }
+
+    /// Reads saved settings. Those that were added to the app since are missing, and are taken from the
+    /// lossless preset: it sets no limits, so that limits which were saved as switched off stay off.
+    public static func restore(_ data: Data) throws -> Self {
+        func values(_ data: Data) throws -> [String: Any] { try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:] }
+        let defaults = try values(JSONEncoder().encode(preset(.lossless)))
+        let merged = try defaults.merging(values(data)) { _, saved in saved }
+        return try JSONDecoder().decode(Self.self, from: JSONSerialization.data(withJSONObject: merged))
+    }
 }
 
 /// One file for a module to compress. `Compressor` takes care of everything around it.

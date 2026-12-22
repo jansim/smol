@@ -14,6 +14,7 @@
 
 #include "Engine.hh"
 #include <jpeg_codec.h>
+#include <raster.hh>
 
 #include <algorithm>
 #include <chrono>
@@ -132,12 +133,6 @@ bool parseColorSpace(QPDFObjectHandle cs, ColorSpace& out, bool allow_indexed = 
 }
 
 // Interleaved samples, 8 bits each (palette indices for Indexed images).
-struct Raster {
-    int w = 0, h = 0, n = 0;
-    std::vector<uint8_t> px;
-    size_t size() const { return px.size(); }
-};
-
 size_t rowBytes(int w, int n, int bpc) {
     return (size_t(w) * size_t(n) * size_t(bpc) + 7) / 8;
 }
@@ -180,54 +175,6 @@ Bytes pack(std::vector<uint8_t> const& px, int w, int h, int n, int bpc) {
             size_t bit = i * size_t(bpc);
             row[bit >> 3] |= uint8_t(in[i] << (8 - bpc - int(bit & 7)));
         }
-    }
-    return out;
-}
-
-// Area-averaging downscale.
-Raster downscale(Raster const& src, int nw, int nh) {
-    struct Tap {
-        int index;
-        float weight;
-    };
-    auto taps = [](int from, int to) {
-        std::vector<std::vector<Tap>> out(static_cast<size_t>(to));
-        double ratio = double(from) / to;
-        for (int i = 0; i < to; ++i) {
-            double start = i * ratio, end = (i + 1) * ratio;
-            for (int s = int(start); s < std::min(from, int(std::ceil(end))); ++s) {
-                double weight = std::min(end, s + 1.0) - std::max(start, double(s));
-                if (weight > 1e-6) out[size_t(i)].push_back({s, float(weight / ratio)});
-            }
-        }
-        return out;
-    };
-    auto xs = taps(src.w, nw);
-    auto ys = taps(src.h, nh);
-    int n = src.n;
-    Raster out{nw, nh, n, std::vector<uint8_t>(size_t(nw) * nh * n)};
-    std::vector<float> row(size_t(nw) * n), acc(size_t(nw) * n);
-    int cached = -1;
-    auto horizontal = [&](int sy) {
-        if (cached == sy) return;
-        uint8_t const* in = src.px.data() + size_t(sy) * src.w * n;
-        for (int x = 0; x < nw; ++x) {
-            for (int c = 0; c < n; ++c) {
-                float v = 0;
-                for (auto const& t : xs[size_t(x)]) v += t.weight * in[size_t(t.index) * n + c];
-                row[size_t(x) * n + c] = v;
-            }
-        }
-        cached = sy;
-    };
-    for (int y = 0; y < nh; ++y) {
-        std::fill(acc.begin(), acc.end(), 0.0f);
-        for (auto const& t : ys[size_t(y)]) {
-            horizontal(t.index);
-            for (size_t i = 0; i < acc.size(); ++i) acc[i] += t.weight * row[i];
-        }
-        uint8_t* o = out.px.data() + size_t(y) * nw * n;
-        for (size_t i = 0; i < acc.size(); ++i) o[i] = uint8_t(std::clamp(std::lround(acc[i]), 0L, 255L));
     }
     return out;
 }

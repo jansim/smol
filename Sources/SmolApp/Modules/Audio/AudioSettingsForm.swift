@@ -4,8 +4,6 @@ import SwiftUI
 struct AudioSettingsForm: View {
     @Binding var settings: AudioSettings
 
-    private static let bitrates = [32, 48, 64, 96, 128, 160, 192, 256, 320]
-
     var body: some View {
         Section("Audio") {
             Picker(selection: $settings.codec) {
@@ -14,15 +12,8 @@ struct AudioSettingsForm: View {
                 Text("Format")
                 Text(hint)
             }
-            Picker(selection: $settings.bitrate) {
-                ForEach(Set(Self.bitrates + [settings.bitrate]).sorted(), id: \.self) {
-                    Text(verbatim: "\($0) kbit/s").tag($0)
-                }
-            } label: {
-                Text("Bitrate")
-                Text("Per stereo pair; audio at a lower bitrate is kept as it is")
-            }
-            .disabled(settings.codec.isLossless)
+            BitratePicker(bitrate: $settings.bitrate, hint: "Per stereo pair; audio at a lower bitrate is kept as it is")
+                .disabled(settings.codec.isLossless)
             Toggle(isOn: $settings.mono) {
                 Text("Mix to mono")
                 Text("Halves the size; fine for speech")

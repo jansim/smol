@@ -49,34 +49,13 @@ public enum AudioCodec: String, Codable, CaseIterable, Hashable, Sendable, Ident
 /// Compresses audio with ffmpeg.
 public struct AudioSettings: CompressionSettings {
     /// With a lossless codec, only audio that is stored losslessly is encoded; the rest is copied as it is.
-    public var codec: AudioCodec
+    public var codec: AudioCodec = .aac
     /// Per stereo pair, in kbit/s. Audio already compressed to this or less is kept as it is.
-    public var bitrate: Int
+    public var bitrate = 128
     /// Mix all channels into one, e.g. for speech.
-    public var mono: Bool
-    public var removeMetadata: Bool
-    public var removeCoverArt: Bool
-
-    public init(
-        codec: AudioCodec = .aac, bitrate: Int = 128, mono: Bool = false, removeMetadata: Bool = false, removeCoverArt: Bool = false
-    ) {
-        self.codec = codec
-        self.bitrate = bitrate
-        self.mono = mono
-        self.removeMetadata = removeMetadata
-        self.removeCoverArt = removeCoverArt
-    }
-
-    /// Settings added later are missing from saved ones and take their defaults.
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let defaults = AudioSettings()
-        codec = try c.decodeIfPresent(AudioCodec.self, forKey: .codec) ?? defaults.codec
-        bitrate = try c.decodeIfPresent(Int.self, forKey: .bitrate) ?? defaults.bitrate
-        mono = try c.decodeIfPresent(Bool.self, forKey: .mono) ?? defaults.mono
-        removeMetadata = try c.decodeIfPresent(Bool.self, forKey: .removeMetadata) ?? defaults.removeMetadata
-        removeCoverArt = try c.decodeIfPresent(Bool.self, forKey: .removeCoverArt) ?? defaults.removeCoverArt
-    }
+    public var mono = false
+    public var removeMetadata = false
+    public var removeCoverArt = false
 
     public static func preset(_ level: CompressionLevel) -> AudioSettings {
         switch level {

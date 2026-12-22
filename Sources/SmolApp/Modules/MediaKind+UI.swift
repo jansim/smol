@@ -3,86 +3,60 @@ import SmolModules
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// What the shared interface needs to know about each kind of file. Its settings, thumbnails and
-/// comparison are in the folder of the same name.
-extension MediaKind {
+/// What the shared interface needs to know about a kind of file. Its settings, thumbnails and comparison
+/// are in the folder of the same name.
+struct KindLook {
     /// For the switcher.
-    var title: String {
-        switch self {
-        case .video: "Video"
-        case .audio: "Audio"
-        case .image: "Images"
-        case .pdf: "PDF"
-        }
-    }
-
+    let title: String
     /// For titles: "Videos", "Audio Files".
-    var pluralTitle: String {
-        switch self {
-        case .video: "Videos"
-        case .audio: "Audio Files"
-        case .image: "Images"
-        case .pdf: "PDFs"
-        }
-    }
+    let pluralTitle: String
+    let theme: Theme
+    let symbol: String
+    let dropSymbol: String
+    /// The Finder's icon, for files without a picture.
+    let icon: NSImage
+    /// A file name to show where the compressed file goes before there is a file.
+    let exampleName: String
+    let compareHint: String
+}
+
+extension MediaKind {
+    private static let looks: [MediaKind: KindLook] = [
+        .video: KindLook(
+            title: "Video", pluralTitle: "Videos", theme: .purple, symbol: "film.fill", dropSymbol: "film.circle.fill",
+            icon: NSWorkspace.shared.icon(for: .movie), exampleName: "video.mp4",
+            compareHint: "Play the original and the compressed video in sync"
+        ),
+        .audio: KindLook(
+            title: "Audio", pluralTitle: "Audio Files", theme: .amber, symbol: "waveform", dropSymbol: "waveform.circle.fill",
+            icon: NSWorkspace.shared.icon(for: .audio), exampleName: "audio.m4a",
+            compareHint: "Listen to the original and the compressed audio in turns"
+        ),
+        .image: KindLook(
+            title: "Images", pluralTitle: "Images", theme: .green, symbol: "photo.fill", dropSymbol: "photo.circle.fill",
+            icon: NSWorkspace.shared.icon(for: .image), exampleName: "image.jpg",
+            compareHint: "Look at the original and the compressed image closely"
+        ),
+        .pdf: KindLook(
+            title: "PDF", pluralTitle: "PDFs", theme: .red, symbol: "doc.fill", dropSymbol: "doc.circle.fill",
+            icon: NSWorkspace.shared.icon(for: .pdf), exampleName: "document.pdf",
+            compareHint: "Read the original and the compressed PDF side by side"
+        ),
+    ]
+
+    private var look: KindLook { Self.looks[self]! }
+    var title: String { look.title }
+    var pluralTitle: String { look.pluralTitle }
+    var theme: Theme { look.theme }
+    var symbol: String { look.symbol }
+    var dropSymbol: String { look.dropSymbol }
+    var icon: NSImage { look.icon }
+    var exampleName: String { look.exampleName }
+    var compareHint: String { look.compareHint }
 
     /// For buttons: "1 Image", "12 Images".
     func title(_ count: Int) -> String {
         "\(count) \(count == 1 ? String(pluralTitle.dropLast()) : pluralTitle)"
-    }
-
-    var theme: Theme {
-        switch self {
-        case .video: .purple
-        case .audio: .amber
-        case .image: .green
-        case .pdf: .red
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .video: "film.fill"
-        case .audio: "waveform"
-        case .image: "photo.fill"
-        case .pdf: "doc.fill"
-        }
-    }
-
-    var dropSymbol: String {
-        switch self {
-        case .video: "film.circle.fill"
-        case .audio: "waveform.circle.fill"
-        case .image: "photo.circle.fill"
-        case .pdf: "doc.circle.fill"
-        }
-    }
-
-    /// The Finder's icon, for files without a picture.
-    var icon: NSImage { Self.icons[self]! }
-
-    private static let icons: [MediaKind: NSImage] = [
-        .video: NSWorkspace.shared.icon(for: .movie), .audio: NSWorkspace.shared.icon(for: .audio),
-        .image: NSWorkspace.shared.icon(for: .image), .pdf: NSWorkspace.shared.icon(for: .pdf),
-    ]
-
-    /// A file name to show where the compressed file goes before there is a file.
-    var exampleName: String {
-        switch self {
-        case .video: "video.mp4"
-        case .audio: "audio.m4a"
-        case .image: "image.jpg"
-        case .pdf: "document.pdf"
-        }
-    }
-
-    var compareHint: String {
-        switch self {
-        case .video: "Play the original and the compressed video in sync"
-        case .audio: "Listen to the original and the compressed audio in turns"
-        case .image: "Look at the original and the compressed image closely"
-        case .pdf: "Read the original and the compressed PDF side by side"
-        }
     }
 }
 
