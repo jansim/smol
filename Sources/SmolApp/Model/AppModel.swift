@@ -14,7 +14,11 @@ final class AppModel {
 
     /// The kind of file the window shows, picked at its top.
     var kind: MediaKind {
-        didSet { UserDefaults.standard.set(kind.rawValue, forKey: "kind") }
+        didSet {
+            UserDefaults.standard.set(kind.rawValue, forKey: "kind")
+            // The keyboard's focus stays behind in what isn't shown anymore; else it moves on to the suffix.
+            if kind != oldValue { NSApp.keyWindow?.makeFirstResponder(nil) }
+        }
     }
     /// Files that were dropped together with those that were added, but are of another kind.
     private(set) var leftovers: [MediaKind: [URL]] = [:]

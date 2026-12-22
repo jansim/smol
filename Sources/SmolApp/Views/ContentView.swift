@@ -17,11 +17,13 @@ private struct WindowContent: View {
     @State private var inspectorMaxWidth: CGFloat = 300
     @State private var isDropTargeted = false
     @State private var windowSize = CGSize(width: 1200, height: 740)
+    /// The window without the sidebar.
+    @State private var detailWidth: CGFloat = 940
 
     var body: some View {
         @Bindable var model = model
         NavigationSplitView {
-            KindCrossfade { FileHistorySidebar() }
+            KindCrossfade { _ in FileHistorySidebar() }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 260, max: 380)
         } detail: {
             // A split view rather than .inspector: macOS 27 counts an inspector's width twice, which makes the
@@ -29,7 +31,7 @@ private struct WindowContent: View {
             HSplitView {
                 VStack(spacing: 0) {
                     LeftoversBar()
-                    KindCrossfade { FilesView() }
+                    KindCrossfade { _ in FilesView() }
                     if !model.needsTool {
                         CompressControls()
                             .padding(.vertical, 16)
@@ -51,6 +53,7 @@ private struct WindowContent: View {
                         .background(TranslucentBackground(material: .sidebar).ignoresSafeArea())
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
             // Reach under the toolbar, so its buttons float on the same background.
             .background(TranslucentBackground().ignoresSafeArea())
             .toolbarBackground(.hidden, for: .windowToolbar)
@@ -61,7 +64,11 @@ private struct WindowContent: View {
                     }
                     .help("Add files or folders")
                 }
-                ToolbarItem(placement: .principal) { KindSwitcher() }
+                if #available(macOS 26, *) {
+                    ToolbarItem(placement: .principal) { switcher }.sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .principal) { switcher }
+                }
                 ToolbarItem {
                     Button { model.close() } label: {
                         Label("Close", systemImage: "xmark")
@@ -87,6 +94,12 @@ private struct WindowContent: View {
         .background(TitlelessWindow())
         .sheet(item: $model.compareItem) { CompareView(item: $0, windowSize: windowSize).showing(model) }
         .sheet(item: $model.unlockItem) { PasswordSheet(item: $0).showing(model) }
+    }
+
+    /// The toolbar centers it next to the sidebar; the space on its right moves it to the middle of the window, as
+    /// far as that leaves room for the other buttons.
+    private var switcher: some View {
+        KindSwitcher().padding(.trailing, max(0, min(windowSize.width - detailWidth, detailWidth - 420)))
     }
 }
 

@@ -83,7 +83,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Files dropped onto the Dock icon or opened with "Open With".
     func application(_ application: NSApplication, open urls: [URL]) {
-        MainActor.assumeIsolated { _ = AppModel.shared.add(urls) }
+        // Not right away: while it handles this event, macOS 27 draws the window in the middle of every change to the
+        // model. What it draws then still has the old value, and isn't updated anymore.
+        DispatchQueue.main.async { _ = AppModel.shared.add(urls) }
     }
 
     /// Closing the window during a run lets it finish; the Dock icon brings the window back.

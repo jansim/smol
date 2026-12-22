@@ -6,9 +6,15 @@ struct FileHistorySidebar: View {
     @Environment(Workspace.self) private var model
 
     var body: some View {
-        // Selecting an entry shows it in the window.
-        List(selection: Binding(get: { model.selectedHistoryID }, set: { model.showHistory($0) })) {
-            Section("File History") {
+        VStack(alignment: .leading, spacing: 0) {
+            // Not a section's header: with one, the list ends at a hard edge under the window's buttons.
+            Text("File History")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            // Selecting an entry shows it in the window.
+            List(selection: Binding(get: { model.selectedHistoryID }, set: { model.showHistory($0) })) {
                 ForEach(model.entries) { HistoryRow(entry: $0).tag($0.id) }
             }
         }

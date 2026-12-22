@@ -17,27 +17,39 @@ struct KindSwitcher: View {
                 segment(kind, shortcut: index + 1)
             }
         }
-        .background(alignment: .leading) {
-            Capsule()
-                .fill(LinearGradient(colors: [theme.base, theme.deep], startPoint: .top, endPoint: .bottom))
-                .frame(width: Self.segment.width, height: Self.segment.height)
-                .offset(x: Double(kinds.firstIndex(of: app.kind) ?? 0) * Self.segment.width)
+        .overlay {
+            // Covers the symbols, and shows them in white where it is.
+            LinearGradient(colors: [theme.base, theme.deep], startPoint: .top, endPoint: .bottom)
+                .overlay {
+                    HStack(spacing: 0) { ForEach(kinds) { symbol($0).foregroundStyle(.white) } }
+                }
+                .mask(alignment: .leading) {
+                    Capsule()
+                        .frame(width: Self.segment.width)
+                        .offset(x: Double(kinds.firstIndex(of: app.kind) ?? 0) * Self.segment.width)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
-        .padding(3)
-        .background { if #unavailable(macOS 26) { Capsule().fill(.quaternary.opacity(0.6)) } }
+        .padding(4)
+        .modifier(SwitcherBackground())
         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: app.kind)
         .animation(.easeOut(duration: 0.12), value: hovered)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("File type")
     }
 
+    private func symbol(_ kind: MediaKind) -> some View {
+        Image(systemName: kind.symbol)
+            .font(.system(size: 13, weight: .semibold))
+            .frame(width: Self.segment.width, height: Self.segment.height)
+    }
+
     private func segment(_ kind: MediaKind, shortcut: Int) -> some View {
         let isSelected = app.kind == kind, isBusy = app[kind].isCompressing
         return Button { app.kind = kind } label: {
-            Image(systemName: kind.symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.white : hovered == kind ? kind.theme.text : .secondary)
-                .frame(width: Self.segment.width, height: Self.segment.height)
+            symbol(kind)
+                .foregroundStyle(hovered == kind ? kind.theme.text : .secondary)
                 .overlay(alignment: .topTrailing) {
                     if isBusy, !isSelected {
                         Circle().fill(kind.theme.base).frame(width: 7, height: 7).offset(x: -6, y: 3)
@@ -56,19 +68,46 @@ struct KindSwitcher: View {
     }
 }
 
-/// Fades from one kind's content to the other's when the kind changes. Each keeps its own workspace and
-/// colors while it fades.
+/// Glass like that of the toolbar's own buttons.
+private struct SwitcherBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.glassEffect(.regular, in: .capsule)
+        } else {
+            content.background(Capsule().fill(.quaternary.opacity(0.6)))
+        }
+    }
+}
+
+/// Shows what `content` makes for the current kind, and fades when that changes. The other kinds' views are kept
+/// invisibly, each with its own workspace, colors and scroll position, so that switching has nothing to build.
 struct KindCrossfade<Content: View>: View {
     @Environment(AppModel.self) private var app
-    @ViewBuilder let content: () -> Content
+    /// Whether the window is up and the other kinds' views can be built.
+    @State private var isReady = false
+    @ViewBuilder let content: (MediaKind) -> Content
 
     var body: some View {
         ZStack {
-            ForEach([app.kind]) { kind in
-                content().showing(app[kind]).transition(.opacity)
+            ForEach(MediaKind.allCases) { kind in
+                let isShown = kind == app.kind
+                if isShown || isReady {
+                    content(kind)
+                        .showing(app[kind])
+                        .opacity(isShown ? 1 : 0)
+                        // Takes no clicks or keys, and isn't animated either (see `StageCanvas`).
+                        .disabled(!isShown)
+                        .allowsHitTesting(isShown)
+                        .accessibilityHidden(!isShown)
+                        .zIndex(isShown ? 1 : 0)
+                }
             }
         }
         .animation(.kindChange, value: app.kind)
+        .task {
+            try? await Task.sleep(for: .milliseconds(500))
+            isReady = true
+        }
     }
 }
 

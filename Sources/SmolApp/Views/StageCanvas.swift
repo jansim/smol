@@ -41,11 +41,13 @@ struct StageCanvas: View {
 
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Off while another kind is shown.
+    @Environment(\.isEnabled) private var isShown
     @State private var motion = StageMotion()
     @State private var isMoving = false
 
     var body: some View {
-        TimelineView(.animation(paused: !isMoving)) { timeline in
+        TimelineView(.animation(paused: !isMoving || !isShown)) { timeline in
             Canvas { context, _ in
                 if isMoving {
                     motion.advance(to: timeline.date.timeIntervalSinceReferenceDate, stage: stage, progress: progress)
