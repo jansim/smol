@@ -134,16 +134,17 @@ public struct FFmpeg: Hashable, Sendable {
         process.standardOutput = out
         process.standardError = err
         try process.run()
-        // Read stderr on the side, so that neither pipe fills up and blocks the process.
+        // Read stderr on the side, so that neither pipe fills up and blocks the process. On a thread of its
+        // own: when several files are read at once, the tasks waiting here can take up all the threads that
+        // the system gives to dispatch queues, and would wait for each other forever.
         let errorData = ErrorCollector()
-        let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global().async {
+        let finished = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
             errorData.data = err.fileHandleForReading.readDataToEndOfFile()
-            group.leave()
+            finished.signal()
         }
         let data = out.fileHandleForReading.readDataToEndOfFile()
-        group.wait()
+        finished.wait()
         process.waitUntilExit()
         return Output(status: process.terminationStatus, stdout: data, stderr: errorData.data)
     }

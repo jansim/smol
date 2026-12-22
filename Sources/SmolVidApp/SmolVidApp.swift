@@ -11,9 +11,10 @@ struct SmolVidApp: App {
         Window("smol-vid", id: "main") {
             ContentView()
                 .environment(model)
-                .frame(minHeight: 280)
+                .tint(Theme.violet)
+                .frame(minHeight: 500)
         }
-        .defaultSize(width: 1130, height: 640)
+        .defaultSize(width: 1200, height: 740)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -41,7 +42,7 @@ struct SmolVidApp: App {
                 Divider()
                 Button("Compare Before and After") { model.compareItem = model.current }
                     .keyboardShortcut("y", modifiers: [.command, .option])
-                    .disabled(!(model.current?.result.map { !$0.keptOriginal } ?? false) || model.isCompressing)
+                    .disabled(!(model.current.map(model.canCompare) ?? false))
                 Button("Close") { model.close() }
                     .keyboardShortcut(.delete, modifiers: [.command, .shift])
                     .disabled(model.items.isEmpty || model.isCompressing)
@@ -51,6 +52,7 @@ struct SmolVidApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .tint(Theme.violet)
         }
     }
 }
@@ -62,9 +64,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
     }
 
-    /// ffmpeg may have been installed meanwhile.
+    /// ffmpeg may have been installed meanwhile, or the Trash emptied.
     func applicationDidBecomeActive(_ notification: Notification) {
-        MainActor.assumeIsolated { AppModel.shared.locateFFmpeg() }
+        MainActor.assumeIsolated {
+            AppModel.shared.locateFFmpeg()
+            AppModel.shared.locateOriginals()
+        }
     }
 
     /// Files dropped onto the Dock icon or opened with "Open With".

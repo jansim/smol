@@ -84,6 +84,12 @@ struct FileHistorySidebar: View {
         .disabled(model.isCompressing)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
+                if !model.history.isEmpty {
+                    Text("\(Format.bytes(model.historySavedBytes)) saved in total")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Spacer()
                 Button("Clear History") { model.clearHistory() }
                     .disabled(model.history.isEmpty)
@@ -147,6 +153,6 @@ struct HistoryRow: View {
 
     private var details: String {
         if entry.keptOriginal { return "\(Format.bytes(entry.originalSize)) · already optimal" }
-        return "\(Format.bytes(entry.originalSize)) → \(Format.bytes(entry.compressedSize)) (−\(Format.percent(entry.savedFraction)))"
+        return "\(Format.bytes(entry.originalSize)) → \(Format.bytes(entry.compressedSize)) (\(Format.saved(entry.savedFraction)))"
     }
 }

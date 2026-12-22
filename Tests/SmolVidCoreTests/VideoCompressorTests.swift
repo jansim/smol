@@ -336,6 +336,22 @@ final class VideoCompressorTests: XCTestCase {
         XCTAssertEqual(VideoInfo.formatDuration(3725), "1:02:05")
     }
 
+    /// More files than there are threads for tasks, which all wait for ffprobe at once.
+    func testProbesManyFilesAtOnce() async throws {
+        let input = try makeVideo(named: "clip.mp4", width: 320, height: 240, seconds: 1)
+        let ffmpeg = try XCTUnwrap(self.ffmpeg)
+        let probed = expectation(description: "All files were probed")
+        Task.detached {
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0..<(ProcessInfo.processInfo.activeProcessorCount * 3) {
+                    group.addTask { _ = try? ffmpeg.probe(input) }
+                }
+            }
+            probed.fulfill()
+        }
+        await fulfillment(of: [probed], timeout: 30)
+    }
+
     func testFrameGrab() throws {
         let input = try makeVideo(named: "clip.mp4", width: 1280, height: 720, seconds: 1)
         let png = try XCTUnwrap(ffmpeg.frame(of: input, duration: 1, maxSize: 200))
@@ -360,6 +376,14 @@ final class SmolVidCoreTests: XCTestCase {
         XCTAssertEqual(CompressionProfile.high.summary, "720p · HEVC 50% · 30 fps · Audio 96 kbit/s · No metadata")
         XCTAssertLessThan(VideoCompressor.crf(for: .low), VideoCompressor.crf(for: .medium))
         XCTAssertLessThan(VideoCompressor.hardwareQuality(for: .maximum), VideoCompressor.hardwareQuality(for: .low))
+    }
+
+    func testOutputNameParts() {
+        let input = URL(fileURLWithPath: "/videos/my.clip.mkv")
+        let both = OutputLocation.sameFolder(suffix: "_compressed").nameParts(for: input, pathExtension: "mp4")
+        XCTAssertEqual([both.base, both.suffix, both.ext], ["my.clip", "_compressed", ".mp4"])
+        let replaced = OutputLocation.replaceOriginal.nameParts(for: input)
+        XCTAssertEqual([replaced.base, replaced.suffix, replaced.ext], ["my.clip", "", ".mkv"])
     }
 
     func testOutputLocationNaming() throws {

@@ -14,15 +14,17 @@ struct SettingsView: View {
 
                 switch settings.destination {
                 case .sameFolder:
-                    TextField("File name suffix", text: $settings.suffix, prompt: Text("-compressed"))
+                    TextField("File name suffix", text: Binding(
+                        get: { settings.suffix }, set: { settings.suffix = AppSettings.cleanSuffix($0) }
+                    ), prompt: Text(AppSettings.defaultSuffix))
                 case .folder:
                     LabeledContent("Folder") {
                         HStack {
-                            Text(settings.outputFolder?.path(percentEncoded: false) ?? "None")
+                            Text(settings.outputFolder.path(percentEncoded: false))
                                 .lineLimit(1)
                                 .truncationMode(.head)
                                 .foregroundStyle(.secondary)
-                            Button("Choose…", action: chooseFolder)
+                            Button("Choose…") { settings.chooseOutputFolder() }
                         }
                     }
                 case .replace:
@@ -40,14 +42,5 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 500)
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Choose"
-        if panel.runModal() == .OK { model.settings.outputFolder = panel.url }
     }
 }

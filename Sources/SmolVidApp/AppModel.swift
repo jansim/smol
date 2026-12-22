@@ -15,8 +15,19 @@ final class VideoItem: Identifiable {
         case failed(String)
     }
 
+    /// Where the uncompressed file is.
+    enum Original {
+        case present, inTrash
+        /// It was replaced, and is no longer in the Trash.
+        case deleted
+        /// It isn't where it was, e.g. because it was moved.
+        case missing
+
+        var isGone: Bool { self == .deleted || self == .missing }
+    }
+
     let id = UUID()
-    /// The file. After the original was replaced, the compressed file that replaced it.
+    /// The original file, or where it was before it was replaced.
     var url: URL
     var originalSize: Int64
     /// What's in the file, once it was read.
@@ -31,6 +42,10 @@ final class VideoItem: Identifiable {
     var progress = 0.0
     /// The profile the current result was made with.
     var profileName: String?
+    /// Checked after a run and when the app becomes active, not every time it's shown.
+    private(set) var original = Original.present
+    /// The earlier result of a file that is being compressed again, until its turn comes.
+    var earlierResult: CompressionResult?
 
     init(url: URL) {
         self.url = url
@@ -43,6 +58,7 @@ final class VideoItem: Identifiable {
         originalSize = entry.originalSize
         status = .done(entry.result)
         profileName = entry.profileName
+        locateOriginal()
     }
 
     var name: String { url.lastPathComponent }
@@ -52,11 +68,28 @@ final class VideoItem: Identifiable {
         return nil
     }
 
-    var isFinished: Bool {
-        switch status {
-        case .done, .failed: true
-        default: false
+    /// The failure's message, when compressing or reading the file failed.
+    var failure: String? {
+        if case .failed(let message) = status { return message }
+        return nil
+    }
+
+    func locateOriginal() {
+        let found = Self.location(of: result, url: url)
+        if found != original { original = found }
+    }
+
+    private static func location(of result: CompressionResult?, url: URL) -> Original {
+        if let result, !result.keptOriginal, result.trashedURL == nil,
+           result.outputURL.standardizedFileURL == result.inputURL.standardizedFileURL {
+            // Replaced, but not kept in the Trash (e.g. on a volume without one).
+            return .deleted
         }
+        let file = result?.originalURL ?? url
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            return result?.trashedURL == nil ? .missing : .deleted
+        }
+        return result?.trashedURL == nil ? .present : .inTrash
     }
 }
 
@@ -67,8 +100,8 @@ final class AppModel {
 
     /// The files shown in the window.
     var items: [VideoItem] = []
-    /// Whether they were added together and are shown as a list, rather than one file's before and after.
-    private(set) var isBatch = false
+    /// Whether they are shown as a list, rather than one file's before and after.
+    var isBatch: Bool { items.count > 1 }
     /// The file shown in the window, when it's just one.
     var current: VideoItem? { isBatch ? nil : items.first }
     /// The history entry of the current file, highlighted in the sidebar.
@@ -139,7 +172,7 @@ final class AppModel {
         guard !isCompressing else { return }
         for item in items where item.info == nil {
             if case .failed = item.status { item.status = .ready }
-            loadDetails(for: item, thumbnail: !isBatch)
+            loadDetails(for: item)
         }
     }
 
@@ -188,6 +221,11 @@ final class AppModel {
         selectedHistoryID = nil
     }
 
+    /// What all compressions in the history saved together.
+    var historySavedBytes: Int64 {
+        history.reduce(0) { $0 + ($1.keptOriginal ? 0 : max(0, $1.originalSize - $1.compressedSize)) }
+    }
+
     /// Shows a file from the history in the window.
     func showHistory(_ id: HistoryEntry.ID?) {
         guard !isCompressing else { return }
@@ -195,7 +233,6 @@ final class AppModel {
         guard let id, let entry = history.first(where: { $0.id == id }) else { return }
         let item = VideoItem(entry: entry)
         items = [item]
-        isBatch = false
         loadPreview(of: entry.result.originalURL) { item.info = $0; item.thumbnail = $1 }
         if !entry.keptOriginal {
             loadPreview(of: entry.outputURL) { item.compressedInfo = $0; item.compressedThumbnail = $1 }
@@ -217,24 +254,42 @@ final class AppModel {
 
     // MARK: Files
 
-    /// Opens the videos among `urls`, including those in folders, replacing what was shown. Several files
-    /// are shown as a list.
+    /// What the window shows.
+    enum Phase { case empty, ready, running, done }
+
+    var phase: Phase {
+        if items.isEmpty { return .empty }
+        if isCompressing { return .running }
+        let isDone = items.contains { $0.result != nil } && !items.contains { $0.status == .ready }
+        return isDone ? .done : .ready
+    }
+
+    /// Adds the videos among `urls`, including those in folders, to those not compressed yet. Once files
+    /// were compressed, new ones take their place.
     func add(_ urls: [URL]) {
         guard !isCompressing else { return NSSound.beep() }
         // Files compressed earlier, when found in a folder: dropping the folder again shouldn't
         // compress them once more. Files dropped on their own are taken as asked.
         let given = Set(urls.map(\.standardizedFileURL.path))
         let outputs = Set(history.filter { !$0.keptOriginal && $0.outputURL != $0.inputURL }.map(\.outputURL.standardizedFileURL.path))
+        let kept = phase == .ready ? items : []
+        let shown = Set(kept.map(\.url.standardizedFileURL.path))
         let files = VideoFinder.videos(in: urls).filter {
             let path = $0.standardizedFileURL.path
-            return given.contains(path) || !outputs.contains(path)
+            return !shown.contains(path) && (given.contains(path) || !outputs.contains(path))
         }
         guard !files.isEmpty else { return }
-        items = files.map(VideoItem.init(url:))
-        isBatch = files.count > 1
+        let added = files.map(VideoItem.init(url:))
+        items = kept + added
         selectedHistoryID = nil
-        for item in items { loadDetails(for: item, thumbnail: !isBatch) }
+        compareItem = nil
+        for item in added { loadDetails(for: item) }
         if settings.compressOnDrop { compress() }
+    }
+
+    /// Checks again where the originals are, e.g. after the Trash was emptied.
+    func locateOriginals() {
+        for item in items { item.locateOriginal() }
     }
 
     func openPanel() {
@@ -250,8 +305,8 @@ final class AppModel {
     func close() {
         guard !isCompressing else { return }
         items = []
-        isBatch = false
         selectedHistoryID = nil
+        compareItem = nil
     }
 
     /// Takes one file out of the list.
@@ -261,12 +316,15 @@ final class AppModel {
         if items.isEmpty { close() }
     }
 
+    /// Whether the item can be compared: it has a compressed version, and its original still exists.
+    func canCompare(_ item: VideoItem) -> Bool {
+        !isCompressing && item.result.map { !$0.keptOriginal } == true && !item.original.isGone
+    }
+
     // MARK: Reverting
 
-    /// Whether the item's compression can be undone: it made a new file, and no run is going on.
-    func canRevert(_ item: VideoItem) -> Bool {
-        !isCompressing && item.result.map { !$0.keptOriginal } == true
-    }
+    /// Whether the item's compression can be undone: it made a new file, and the original still exists.
+    func canRevert(_ item: VideoItem) -> Bool { canCompare(item) }
 
     /// The shown files whose compression can be undone.
     var revertible: [VideoItem] { items.filter { canRevert($0) } }
@@ -328,6 +386,7 @@ final class AppModel {
         item.profileName = nil
         item.compressedInfo = nil
         item.compressedThumbnail = nil
+        item.locateOriginal()
         if compareItem === item { compareItem = nil }
     }
 
@@ -349,23 +408,23 @@ final class AppModel {
     }
 
     /// Reads what's in a newly added file; files ffmpeg can't read are marked as failed.
-    private func loadDetails(for item: VideoItem, thumbnail: Bool) {
+    private func loadDetails(for item: VideoItem) {
         let url = item.url
         let ffmpeg = self.ffmpeg
         Task.detached(priority: .userInitiated) {
             let info: VideoInfo?
-            var failure: String?
+            let failure: String?
             do {
                 info = try ffmpeg.map { try $0.probe(url) }
-                if let info, info.video == nil { failure = CompressionError.noVideo.localizedDescription }
+                failure = info.map { $0.video == nil } == true ? CompressionError.noVideo.localizedDescription : nil
             } catch {
                 info = nil
                 failure = error.localizedDescription
             }
-            let thumb = thumbnail ? await Self.thumbnail(of: url, duration: info?.duration, ffmpeg: ffmpeg) : nil
+            let thumb = await Self.thumbnail(of: url, duration: info?.duration, ffmpeg: ffmpeg)
             await MainActor.run {
                 item.info = info
-                if thumbnail { item.thumbnail = thumb }
+                item.thumbnail = thumb
                 if let failure, item.status == .ready { item.status = .failed(failure) }
             }
         }
@@ -381,7 +440,7 @@ final class AppModel {
         }
     }
 
-    nonisolated private static let thumbnailSize = 400
+    nonisolated private static let thumbnailSize = 700
 
     /// A frame a little into the video (the first one is often black): with AVFoundation, or for
     /// formats it can't read (such as WebM), with ffmpeg.
@@ -414,41 +473,47 @@ final class AppModel {
     }
 
     /// Files a run would compress: those not compressed yet (or that failed), or once all are done, all
-    /// again (e.g. with another profile).
+    /// again (e.g. with another profile), from the original, or from the compressed file that replaced it
+    /// when the original is gone.
     private var compressible: [VideoItem] {
-        let unfinished = items.filter { item in
-            switch item.status {
-            case .ready, .failed: true
-            default: false
-            }
-        }
-        return unfinished.isEmpty ? items.filter(\.isFinished) : unfinished
+        let unfinished = items.filter { $0.status == .ready || $0.failure != nil }
+        return unfinished.isEmpty ? items.filter { $0.result != nil && $0.original != .missing } : unfinished
     }
-
-    /// Whether the Compress button compresses files again.
-    var compressesAgain: Bool { compressible.allSatisfy(\.isFinished) && compressible.contains { $0.result != nil } }
 
     /// The number of files the Compress button compresses.
     var compressibleCount: Int { compressible.count }
+
+    /// Files whose original no longer exists; they can't be reverted or compared.
+    var goneCount: Int { items.count(where: { $0.result != nil && $0.original.isGone }) }
+
+    /// The position of the file being compressed, counted from 1.
+    var runPosition: Int {
+        let left = runItems.count(where: { $0.status == .waiting })
+        return min(max(runItems.count - left, 1), max(runItems.count, 1))
+    }
+
+    var runCount: Int { runItems.count }
 
     func compress() {
         guard canCompress, let ffmpeg else { return }
         let targets = compressible
         for item in targets {
-            if item.isFinished {
-                // After replacing the original, the item's file is now the compressed one.
-                if let result = item.result, !result.keptOriginal, result.trashedURL != nil || result.outputURL == result.inputURL {
-                    item.url = result.outputURL
-                    item.info = item.compressedInfo ?? item.info
-                    if let thumbnail = item.compressedThumbnail { item.thumbnail = thumbnail }
-                }
-                item.compressedThumbnail = nil
-                item.compressedInfo = nil
+            if item.original == .deleted, let result = item.result {
+                // Only the compressed file is left, so that is the original now.
+                item.url = result.outputURL
                 item.originalSize = VideoCompressor.fileSize(item.url)
+                item.info = item.compressedInfo ?? item.info
+                item.thumbnail = item.compressedThumbnail ?? item.thumbnail
+                item.compressedInfo = nil
+                item.compressedThumbnail = nil
+                item.status = .ready
+                item.locateOriginal()
             }
+            item.earlierResult = item.result
             item.status = .waiting
             item.progress = 0
         }
+        compareItem = nil
         let profile = selectedProfile
         let settings = RunSettings(
             profile: profile, profileName: displayName(of: profile),
@@ -487,9 +552,12 @@ final class AppModel {
             }
         }
         for item in targets where item.status == .waiting || item.status == .compressing {
-            item.status = .ready
+            // Files whose turn didn't come keep the result they had.
+            item.status = item.earlierResult.map { .done($0) } ?? .ready
+            item.earlierResult = nil
             item.progress = 0
         }
+        locateOriginals()
         isCompressing = false
         isCancelling = false
         runTask = nil
@@ -537,6 +605,24 @@ final class AppModel {
         guard !Task.isCancelled else { return nil }
         item.status = .compressing
         defer { updateRunProgress() }
+        let earlier = item.earlierResult
+        item.earlierResult = nil
+        item.compressedInfo = nil
+        item.compressedThumbnail = nil
+        do {
+            if case .folder(let folder) = settings.location {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            }
+            if let earlier, !earlier.keptOriginal, earlier.trashedURL != nil {
+                // Compress the original again, not its compressed version: put it back in its place first.
+                let entryID = history.first { Self.matches($0, earlier) }?.id
+                try VideoCompressor.revert(earlier)
+                history.removeAll { $0.id == entryID }
+            }
+        } catch {
+            item.status = .failed(error.localizedDescription)
+            return nil
+        }
         // Chosen here, one file at a time, so that files compressed at once never pick the same.
         let output = settings.location.destination(
             for: item.url, pathExtension: VideoCompressor.outputExtension(for: item.url, profile: settings.profile),
@@ -558,9 +644,7 @@ final class AppModel {
             let entry = record(result, profileName: settings.profileName)
             if current === item { selectedHistoryID = entry.id }
             if result.keptOriginal { return nil }
-            if !isBatch {
-                loadPreview(of: result.outputURL) { _, thumbnail in item.compressedThumbnail = thumbnail }
-            }
+            loadPreview(of: result.outputURL) { _, thumbnail in item.compressedThumbnail = thumbnail }
             return result.outputURL
         } catch CompressionError.cancelled {
             item.status = .ready

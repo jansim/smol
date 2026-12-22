@@ -78,7 +78,7 @@ struct ProfileInspector: View {
                             get: { limit },
                             set: { binding.wrappedValue.maxResolution = $0 }
                         )) {
-                            ForEach(Set(Self.resolutions + [limit]).sorted(), id: \.self) { Text("\($0)p").tag($0) }
+                            ForEach(Set(Self.resolutions + [limit]).sorted(), id: \.self) { Text(verbatim: "\($0)p").tag($0) }
                         }
                     }
                     Toggle("Limit frame rate", isOn: Binding(

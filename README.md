@@ -2,8 +2,8 @@
 
 A small native macOS app for shrinking videos, the sibling of [smol-pdf](https://github.com/jansim/smol-pdf).
 
-Drop a video onto the window or the Dock icon, pick a compression profile and press **Compress**.
-The window shows the original next to the compressed file, with both sizes and how much was saved.
+Drop a video anywhere in the window or onto the Dock icon, pick a compression profile and press **Compress**.
+The window shows the original turning into the compressed file, with both sizes and how much was saved.
 Drop several files or a whole folder to compress them all at once.
 Earlier files are one click away in the history sidebar.
 
@@ -28,15 +28,19 @@ Homebrew (`brew install ffmpeg`). The Homebrew cask installs it for you.
   Audio tracks ffmpeg can't read, such as the spatial audio recent iPhones record next to their
   stereo track, are left out.
 - **Batches**: drop several files or folders onto the window or the Dock icon (folders are searched
-  recursively) and they're listed with what compressing each one saved.
+  recursively) and they're listed with what compressing each one saved. Drop more to add them.
 - **Progress**: see how far compression is, with the time remaining once a run will take longer than
   10 seconds. Cancel it at any time; files not done yet stay as they were.
-- **Output**: next to the original with a suffix, into a folder, or replace the original
-  (the original goes to the Trash).
+- **Output**: keep both (next to the original, with a suffix), save to a folder, or replace the original
+  (which goes to the Trash). Choose it right above the Compress button.
+- **Start automatically**: optionally compress files as soon as they are added.
 - **Before and after**: the original and the result side by side with their names, sizes,
   resolutions and lengths. Select either one and press Space to Quick Look it (even when the original
   is in the Trash), or drag it out like any file.
-- **Compare**: play both side by side, in sync, and switch which one you hear.
+- **Compare**: play both in sync, side by side or on top of each other with a slider between them. Point
+  at a spot to zoom in on it in both (2×, 4× or 8×), step through the frames, and switch which one you
+  hear.
+- **Compress again** with another profile: it starts from the original, also when that is in the Trash.
 - **Revert**: changed your mind? Revert a file, a batch or an entry in the history to the original:
   the compressed file goes to the Trash and a replaced original comes back from it.
 - **History**: every compressed file is listed in the sidebar; select one to show it again.
