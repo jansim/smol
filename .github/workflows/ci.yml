@@ -20,6 +20,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Toolchain
         id: toolchain
@@ -27,7 +29,7 @@ jobs:
           swift --version && xcodebuild -version
           echo "id=$( (swift --version; xcodebuild -version) 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
-      # smol-vid uses an installed ffmpeg rather than bundling one, like its users' Macs.
+      # smol uses an installed ffmpeg rather than bundling one, like its users' Macs.
       - name: ffmpeg
         run: |
           command -v ffmpeg >/dev/null || brew install ffmpeg
@@ -49,9 +51,4 @@ jobs:
         run: swift test --skip-build
 
       - name: CLI smoke test
-        run: |
-          scripts/make-test-video.sh "$RUNNER_TEMP/test-video.mov"
-          .build/debug/smolvid --help
-          .build/debug/smolvid -v -p lossless -x metadata -o "$RUNNER_TEMP/lossless" "$RUNNER_TEMP/test-video.mov"
-          .build/debug/smolvid -v -p maximum -x all -o "$RUNNER_TEMP/maximum" "$RUNNER_TEMP/test-video.mov"
-          .build/debug/smolvid -v --hardware -c hevc -o "$RUNNER_TEMP/hardware" "$RUNNER_TEMP/test-video.mov"
+        run: scripts/smoke-test.sh .build/debug/smol "$RUNNER_TEMP/smoke"

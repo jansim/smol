@@ -1,7 +1,7 @@
 name: Release
 
-# Three ways to publish a release. The Homebrew cask (jansim/tools/smol-vid)
-# installs the latest release's smol-vid.zip.
+# Three ways to publish a release. The Homebrew cask (jansim/tools/smol)
+# installs the latest release's smol.zip.
 #
 # - Push a tag such as v1.1: builds it and creates the release.
 # - Publish a release in the GitHub UI, new or from a draft: builds its tag
@@ -59,6 +59,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.ref.outputs.ref }}
+          submodules: true
 
       - name: Toolchain
         run: swift --version && xcodebuild -version
@@ -73,24 +74,21 @@ jobs:
 
       - name: Checks
         run: |
-          lipo -archs build/smol-vid.app/Contents/MacOS/SmolVidApp
-          lipo -archs build/bin/smolvid
-          codesign --verify --strict build/smol-vid.app
-          scripts/make-test-video.sh "$RUNNER_TEMP/test-video.mov"
-          build/bin/smolvid --help
-          build/bin/smolvid -v -p maximum -x all -o "$RUNNER_TEMP/maximum" "$RUNNER_TEMP/test-video.mov"
-          build/bin/smolvid -v -p lossless -o "$RUNNER_TEMP/lossless" "$RUNNER_TEMP/test-video.mov"
+          lipo -archs build/smol.app/Contents/MacOS/SmolApp
+          lipo -archs build/bin/smol
+          codesign --verify --strict build/smol.app
+          scripts/smoke-test.sh build/bin/smol "$RUNNER_TEMP/smoke"
 
       # ditto, not zip, keeps the signature and extended attributes intact.
       - name: Publish
         run: |
-          ditto -c -k --keepParent build/smol-vid.app smol-vid.zip
-          mkdir "$RUNNER_TEMP/smolvid-cli"
-          cp build/smol-vid.app/Contents/Resources/smolvid "$RUNNER_TEMP/smolvid-cli/"
-          tar -czf smolvid-cli.tar.gz -C "$RUNNER_TEMP" smolvid-cli
-          shasum -a 256 smol-vid.zip smolvid-cli.tar.gz | tee SHA256SUMS.txt
+          ditto -c -k --keepParent build/smol.app smol.zip
+          mkdir "$RUNNER_TEMP/smol-cli"
+          cp build/smol.app/Contents/Resources/smol "$RUNNER_TEMP/smol-cli/"
+          tar -czf smol-cli.tar.gz -C "$RUNNER_TEMP" smol-cli
+          shasum -a 256 smol.zip smol-cli.tar.gz | tee SHA256SUMS.txt
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" smol-vid.zip smolvid-cli.tar.gz SHA256SUMS.txt --clobber
+            gh release upload "$TAG" smol.zip smol-cli.tar.gz SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" smol-vid.zip smolvid-cli.tar.gz SHA256SUMS.txt --generate-notes
+            gh release create "$TAG" smol.zip smol-cli.tar.gz SHA256SUMS.txt --generate-notes
           fi

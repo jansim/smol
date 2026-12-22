@@ -4,7 +4,7 @@
       "idiom" : "universal",
       "color" : {
         "color-space" : "srgb",
-        "components" : { "red" : "0.580", "green" : "0.330", "blue" : "0.950", "alpha" : "1.000" }
+        "components" : { "red" : "0.420", "green" : "0.440", "blue" : "0.500", "alpha" : "1.000" }
       }
     }
   ],
