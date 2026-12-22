@@ -141,9 +141,9 @@ unless it already is at a lower one. Lossless audio turns uncompressed audio int
 
 **Images.** JPEGs are encoded with MozJPEG; lossless only stores their coefficients more efficiently. PNGs are
 reduced to a palette with dithering when that stays close enough to the original for the chosen quality,
-stored in the smallest form by LodePNG and packed with libdeflate; lossless does only that. HEIC is written by macOS, which
-also reads the formats that are converted: TIFF, BMP and WebP become JPEG, or PNG when they have transparent
-parts. Color profiles and orientation always stay.
+stored in the smallest form by LodePNG and packed with libdeflate; lossless does only that. HEIC is written by
+macOS, which also reads the formats that are converted: TIFF, BMP and WebP become JPEG, or PNG when they have
+transparent parts. Color profiles and orientation always stay.
 
 **PDFs.** qpdf rewrites the file with compact streams; images are downsampled, encoded again with MozJPEG or,
 for black-and-white scans, as 1-bit images, whenever that makes them smaller.
@@ -163,5 +163,6 @@ for black-and-white scans, as 1-bit images, whenever that makes them smaller.
 ## Licenses
 
 smol is MIT-licensed. It includes qpdf (Apache 2.0), MozJPEG (IJG and BSD-style licenses), libdeflate (MIT)
-and LodePNG (zlib license), whose licenses are in the app under `Contents/Resources/Licenses`. It doesn't include ffmpeg; it runs the one
-you installed, under that one's license (LGPL or GPL, depending on how it was built).
+and LodePNG (zlib license), whose licenses are in the app under `Contents/Resources/Licenses`. It doesn't
+include ffmpeg; it runs the one you installed, under that one's license (LGPL or GPL, depending on how it was
+built).
