@@ -9,7 +9,8 @@ Drop files anywhere in the window or onto the Dock icon, turn the dial to how st
 was saved. Drop several files or a whole folder to compress them all at once. Earlier files are one click
 away in the history sidebar.
 
-smol replaces [smol-pdf](https://github.com/jansim/smol-pdf) and smol-vid, and takes over their histories.
+smol replaces [smol-pdf](https://github.com/jansim/smol-pdf) and [smol-vid](https://github.com/jansim/smol-vid),
+and takes over their histories.
 
 ## One type at a time
 
@@ -54,7 +55,7 @@ Homebrew (`brew install ffmpeg`). Images and PDFs work without it.
 
 smol needs macOS 14 or later. Releases are universal: they run on Apple silicon and Intel Macs.
 
-Download `smol.zip` from the [latest release](https://github.com/jansim/smol-vid/releases/latest), unzip it
+Download `smol.zip` from the [latest release](https://github.com/jansim/smol/releases/latest), unzip it
 and move smol to Applications. For videos and audio, install ffmpeg too (`brew install ffmpeg`). The
 command-line tool is inside the app (see [Command line](#command-line)), and in the release on its own as
 `smol-cli.tar.gz`.
