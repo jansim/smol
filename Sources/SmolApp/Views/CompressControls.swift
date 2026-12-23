@@ -119,7 +119,7 @@ struct CompressControls: View {
             Button {
                 model.compress()
             } label: {
-                Label(compressTitle, systemImage: "wand.and.stars")
+                Text(compressTitle)
                     .frame(minWidth: 140)
             }
             .buttonStyle(CompressButtonStyle(size: .large))
