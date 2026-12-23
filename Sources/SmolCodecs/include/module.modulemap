@@ -1,0 +1,2 @@
+// Used from C++ only, so nothing is exposed to Swift.
+module SmolCodecs {}

@@ -1,0 +1,44 @@
+{
+  "configurations": [
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "name": "Debug SmolApp",
+      "target": "SmolApp",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug SmolApp"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "name": "Release SmolApp",
+      "target": "SmolApp",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release SmolApp"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "name": "Debug smol",
+      "target": "smol",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug smol"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "name": "Release smol",
+      "target": "smol",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release smol"
+    }
+  ]
+}
