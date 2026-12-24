@@ -14,3 +14,7 @@
 	path = Vendor/CPNG/lodepng
 	url = https://github.com/lvandeve/lodepng.git
 	shallow = true
+[submodule "Vendor/CResize/stb_image_resize"]
+	path = Vendor/CResize/stb_image_resize
+	url = https://github.com/nothings/stb_image_resize.git
+	shallow = true

@@ -7,7 +7,7 @@ import PackageDescription
 // Videos and audio are compressed with ffmpeg, which is not bundled: it is found at run time, e.g. where
 // Homebrew puts it (`brew install ffmpeg`). See Sources/SmolFFmpeg/FFmpeg.swift.
 
-// C/C++ libraries are git submodules in Vendor/<target>/<library>, pinned to release tags
+// C/C++ libraries are git submodules in Vendor/<target>/<library>, pinned to releases
 // (clone with --recursive). Each Vendor/<target> folder adds the config headers their own build
 // systems would generate. Their code is built with warnings off: it isn't ours to fix.
 let quiet: [CSetting] = [.unsafeFlags(["-w"])]
@@ -28,6 +28,7 @@ let qpdfHeaders = "../../Vendor/CQPDF/qpdf/include"
 let jpegHeaders = "../../Vendor/CJPEG/mozjpeg"
 let deflateHeaders = "../../Vendor/CDeflate/libdeflate"
 let pngHeaders = "../../Vendor/CPNG/lodepng"
+let resizeHeaders = "../../Vendor/CResize/stb_image_resize" // only a header, compiled by raster.cc
 
 let package = Package(
     name: "smol",
@@ -82,12 +83,12 @@ let package = Package(
 
         // MARK: Engines (C++ with a C interface)
 
-        // JPEG and Flate, for both engines.
+        // JPEG, Flate and scaling, for both engines.
         .target(
             name: "SmolCodecs",
             dependencies: ["CJPEG", "CDeflate"],
             cSettings: [.headerSearchPath(jpegHeaders)],
-            cxxSettings: [.headerSearchPath(deflateHeaders)]
+            cxxSettings: [.headerSearchPath(deflateHeaders), .headerSearchPath(resizeHeaders)]
         ),
         .target(
             name: "SmolPDFEngine",

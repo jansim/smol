@@ -62,6 +62,7 @@ cp Vendor/CJPEG/mozjpeg/LICENSE.md "$LICENSES/mozjpeg-LICENSE.md"
 cp Vendor/CJPEG/mozjpeg/README.ijg "$LICENSES/mozjpeg-README.ijg"
 cp Vendor/CPNG/lodepng/LICENSE "$LICENSES/lodepng-LICENSE.txt"
 cp Vendor/CDeflate/libdeflate/COPYING "$LICENSES/libdeflate-COPYING.txt"
+cp Vendor/CResize/stb_image_resize/LICENSE "$LICENSES/stb_image_resize-LICENSE.txt"
 codesign --force --sign - "$APP"
 
 echo "Built $APP ($(lipo -archs "$APP/Contents/MacOS/SmolApp"))"
