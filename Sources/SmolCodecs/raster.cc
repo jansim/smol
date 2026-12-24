@@ -1,34 +1,72 @@
-// Scaling pictures down with stb_image_resize2.
+// Scaling pictures down.
 
 #include "raster.hh"
 
-#include <new>
-
-#define STB_IMAGE_RESIZE_IMPLEMENTATION
-#define STB_IMAGE_RESIZE_STATIC
-#include <stb_image_resize2.h>
+#include <algorithm>
+#include <cmath>
 
 namespace smol {
 
-Raster downscale(Raster const& source, int width, int height, bool alpha) {
-    int const n = source.n;
-    Raster out{width, height, n, std::vector<uint8_t>(size_t(width) * size_t(height) * size_t(n))};
-    if (n > 4) {
-        // More channels than stb takes (spot colours in PDFs): one at a time.
-        Raster plane{source.w, source.h, 1, std::vector<uint8_t>(size_t(source.w) * size_t(source.h))};
-        for (size_t c = 0; c < size_t(n); ++c) {
-            for (size_t i = 0; i < plane.size(); ++i) plane.px[i] = source.px[i * size_t(n) + c];
-            Raster const scaled = downscale(plane, width, height);
-            for (size_t i = 0; i < scaled.size(); ++i) out.px[i * size_t(n) + c] = scaled.px[i];
+namespace {
+
+// The source pixels a new pixel covers along one axis, and how much of each.
+struct Span {
+    int first;
+    std::vector<float> weights;
+};
+
+std::vector<Span> spans(int from, int to) {
+    std::vector<Span> result(static_cast<size_t>(to));
+    double ratio = double(from) / to;
+    for (int i = 0; i < to; ++i) {
+        double start = i * ratio, end = std::min(double(from), (i + 1) * ratio);
+        int first = int(start), last = std::min(from - 1, int(std::ceil(end)) - 1);
+        Span& span = result[size_t(i)];
+        span.first = first;
+        for (int x = first; x <= last; ++x) {
+            span.weights.push_back(float((std::min(end, x + 1.0) - std::max(start, double(x))) / ratio));
         }
-        return out;
     }
-    // Not the number of channels: stb takes 4 for RGBA, and would weigh CMYK's colours by its black.
-    stbir_pixel_layout const layout = alpha ? (n == 4 ? STBIR_RGBA : STBIR_RA)
-        : n == 1 ? STBIR_1CHANNEL : n == 2 ? STBIR_2CHANNEL : n == 3 ? STBIR_RGB : STBIR_4CHANNEL;
-    if (!stbir_resize(source.px.data(), source.w, source.h, 0, out.px.data(), width, height, 0, layout,
-                      STBIR_TYPE_UINT8, STBIR_EDGE_CLAMP, STBIR_FILTER_BOX)) {
-        throw std::bad_alloc();
+    return result;
+}
+
+} // namespace
+
+Raster downscale(Raster const& source, int width, int height, bool alpha) {
+    int const n = source.n, colors = alpha ? n - 1 : n;
+    auto const columns = spans(source.w, width), rows = spans(source.h, height);
+    Raster out{width, height, n, std::vector<uint8_t>(size_t(width) * size_t(height) * size_t(n))};
+    std::vector<float> sums(size_t(width) * size_t(n));
+    for (int y = 0; y < height; ++y) {
+        std::fill(sums.begin(), sums.end(), 0.f);
+        Span const& row = rows[size_t(y)];
+        for (size_t j = 0; j < row.weights.size(); ++j) {
+            uint8_t const* line = source.px.data() + size_t(row.first + int(j)) * size_t(source.w) * size_t(n);
+            for (int x = 0; x < width; ++x) {
+                Span const& column = columns[size_t(x)];
+                uint8_t const* pixel = line + size_t(column.first) * size_t(n);
+                float* sum = sums.data() + size_t(x) * size_t(n);
+                for (float weight : column.weights) {
+                    weight *= row.weights[j];
+                    if (alpha) {
+                        sum[colors] += weight * pixel[colors];
+                        weight *= float(pixel[colors]) / 255.f;
+                    }
+                    for (int c = 0; c < colors; ++c) sum[c] += weight * pixel[c];
+                    pixel += n;
+                }
+            }
+        }
+        uint8_t* to = out.px.data() + size_t(y) * size_t(width) * size_t(n);
+        for (int x = 0; x < width; ++x, to += n) {
+            float const* sum = sums.data() + size_t(x) * size_t(n);
+            float scale = 1;
+            if (alpha) {
+                scale = sum[colors] > 0 ? 255.f / sum[colors] : 0;
+                to[colors] = uint8_t(std::min(255.f, sum[colors] + 0.5f));
+            }
+            for (int c = 0; c < colors; ++c) to[c] = uint8_t(std::min(255.f, sum[c] * scale + 0.5f));
+        }
     }
     return out;
 }

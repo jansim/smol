@@ -129,7 +129,7 @@ batches, history, the dial, the stage and the comparison's zoom. What differs is
 | `Sources/SmolImageEngine`, `SmolPDFEngine`, `SmolCodecs` | C++ engines for JPEG, PNG and PDF |
 | `Sources/SmolApp` | SwiftUI app: `Model`, the shared `Views`, and per type in `Modules` its settings form, thumbnail and comparison |
 | `Sources/smol` | Command-line tool |
-| `Vendor/` | [qpdf](https://github.com/qpdf/qpdf), [MozJPEG](https://github.com/mozilla/mozjpeg), [libdeflate](https://github.com/ebiggers/libdeflate), [LodePNG](https://github.com/lvandeve/lodepng) and [stb_image_resize2](https://github.com/nothings/stb_image_resize) |
+| `Vendor/` | [qpdf](https://github.com/qpdf/qpdf), [MozJPEG](https://github.com/mozilla/mozjpeg), [libdeflate](https://github.com/ebiggers/libdeflate) and [LodePNG](https://github.com/lvandeve/lodepng) |
 
 To add a type, add a case to `MediaKind`, a module that implements `CompressionSettings`, and its colors and
 views in `Sources/SmolApp/Modules`. To add an image format, add an `ImageCodec`.
@@ -163,7 +163,7 @@ for black-and-white scans, as 1-bit images, whenever that makes them smaller.
 
 ## Licenses
 
-smol is MIT-licensed. It includes qpdf (Apache 2.0), MozJPEG (IJG and BSD-style licenses), libdeflate (MIT),
-LodePNG (zlib license) and stb_image_resize2 (MIT), whose licenses are in the app under
-`Contents/Resources/Licenses`. It doesn't include ffmpeg; it runs the one you installed, under that one's
-license (LGPL or GPL, depending on how it was built).
+smol is MIT-licensed. It includes qpdf (Apache 2.0), MozJPEG (IJG and BSD-style licenses), libdeflate (MIT)
+and LodePNG (zlib license), whose licenses are in the app under `Contents/Resources/Licenses`. It doesn't
+include ffmpeg; it runs the one you installed, under that one's license (LGPL or GPL, depending on how it was
+built).
