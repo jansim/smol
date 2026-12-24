@@ -119,9 +119,7 @@ public struct FFmpeg: Hashable, Sendable {
 
     /// What's in a file, read with ffprobe.
     public func probe(_ url: URL, as kind: MediaKind) throws -> MediaProbe {
-        let result = try Self.run(ffprobe, [
-            "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters", url.path,
-        ])
+        let result = try Self.run(ffprobe, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", url.path])
         guard result.status == 0, let info = MediaProbe(json: result.stdout) else {
             throw CompressionError.cannotOpen(kind)
         }

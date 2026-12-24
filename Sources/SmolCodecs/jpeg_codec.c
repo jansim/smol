@@ -48,9 +48,7 @@ int smol_jpeg_info(const unsigned char* data, size_t size, SmolJPEGInfo* info) {
     info->height = (int)cinfo.image_height;
     info->components = cinfo.num_components;
     info->adobe_marker = cinfo.saw_Adobe_marker;
-    info->adobe_transform = cinfo.Adobe_transform;
     info->ycck = cinfo.jpeg_color_space == JCS_YCCK;
-    info->progressive = cinfo.progressive_mode;
     info->precision = cinfo.data_precision;
     jpeg_destroy_decompress(&cinfo);
     return 1;
@@ -100,9 +98,7 @@ unsigned char* smol_jpeg_decode(const unsigned char* data, size_t size, SmolJPEG
     info->height = (int)cinfo.output_height;
     info->components = cinfo.output_components;
     info->adobe_marker = cinfo.saw_Adobe_marker;
-    info->adobe_transform = cinfo.Adobe_transform;
     info->ycck = cinfo.jpeg_color_space == JCS_YCCK;
-    info->progressive = cinfo.progressive_mode;
     info->precision = cinfo.data_precision;
     jpeg_finish_decompress(&cinfo);
     jpeg_destroy_decompress(&cinfo);

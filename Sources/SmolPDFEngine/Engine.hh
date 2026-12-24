@@ -125,7 +125,7 @@ void convertToGray(QPDF& pdf, Progress& progress);
 // Images.cc ---------------------------------------------------------------------------------------
 
 // Estimated cost of optimising an image.
-uint64_t imageCost(QPDFObjectHandle image, SmolOptions const& options);
+uint64_t imageCost(QPDFObjectHandle image);
 
 void optimizeImages(QPDF& pdf, SmolOptions const& options, SmolStats& stats, Progress& progress);
 

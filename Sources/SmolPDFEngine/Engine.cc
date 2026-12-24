@@ -305,7 +305,7 @@ uint64_t plan(QPDF& pdf, std::vector<QPDFPageObjectHelper>& pages, SmolOptions c
         write += uint64_t(std::max(length, 0LL)) * 2;
         if (obj.getDict().getKey("/Subtype").isNameAndEquals("/Image")) {
             images = true;
-            work += imageCost(obj, o);
+            work += imageCost(obj);
         } else if (isRecompressible(obj)) {
             work += streamCost(obj);
         }

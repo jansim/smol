@@ -857,13 +857,11 @@ void Job::apply(bool failed) {
 
     stats_.images_changed++;
     if (best.resampled) stats_.images_downsampled++;
-    stats_.image_bytes_before += (long long)original_;
-    stats_.image_bytes_after += (long long)best.data.size();
 }
 
 } // namespace
 
-uint64_t imageCost(QPDFObjectHandle image, SmolOptions const& options) {
+uint64_t imageCost(QPDFObjectHandle image) {
     // Measured: about 200 ns per byte of samples for Flate (libdeflate's best level dominates), and
     // 50 ns for JPEGs, whether optimised or re-encoded.
     QPDFObjectHandle dict = image.getDict();
@@ -940,7 +938,7 @@ void optimizeImages(QPDF& pdf, SmolOptions const& options, SmolStats& stats, Pro
                 } else {
                     dpi = dpiOf(og);
                 }
-                uint64_t cost = imageCost(image, options);
+                uint64_t cost = imageCost(image);
                 try {
                     auto job = std::make_unique<Job>(image, options, dpi, is_smask, matte_parents.count(og) > 0, cost,
                                                      stats, progress);

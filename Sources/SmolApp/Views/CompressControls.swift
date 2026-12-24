@@ -122,7 +122,7 @@ struct CompressControls: View {
                 Text(compressTitle)
                     .frame(minWidth: 140)
             }
-            .buttonStyle(CompressButtonStyle(size: .large))
+            .buttonStyle(CompressButtonStyle())
             .disabled(!model.canCompress)
             .keyboardShortcut(.defaultAction)
             .fixedSize()
