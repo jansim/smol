@@ -94,6 +94,8 @@ public struct MediaInfo: Hashable, Sendable {
     /// As ffmpeg calls it.
     public var codec: String?
     public var bitRate: Int?
+    /// Audio channels.
+    public var channels: Int?
     public var hasTransparency = false
     /// Needs a password before it can be compressed.
     public var isLocked = false

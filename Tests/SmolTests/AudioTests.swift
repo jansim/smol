@@ -79,6 +79,19 @@ final class AudioTests: FFmpegTests {
         XCTAssertEqual(try compress(input, .preset(.maximum)).outputURL.pathExtension, "m4a")
     }
 
+    /// `bitrate` is for stereo: what counts as low depends on the number of channels.
+    func testChannelsDecideWhatIsKept() throws {
+        let settings = AudioSettings.preset(.medium)
+        XCTAssertTrue(settings.copies("ac3", bitRate: 256_000, channels: 6))
+        XCTAssertFalse(settings.copies("mp3", bitRate: 96_000, channels: 1))
+        let surround = try makeAudio(named: "surround.ac3", extra: ["-ac", "6", "-b:a", "256k"])
+        let kept = try compress(surround, settings)
+        XCTAssertEqual(kept.outputURL.pathExtension, "ac3", "not encoded again at 384 kbit/s")
+        XCTAssertEqual(try samples(kept.outputURL), try samples(surround))
+        let mono = try makeAudio(named: "mono.mp3", extra: ["-ac", "1", "-b:a", "128k"])
+        XCTAssertEqual(try compress(mono, settings).outputURL.pathExtension, "m4a")
+    }
+
     func testCoverArtAndMetadata() throws {
         let input = try makeAudio(named: "tune.mp3", cover: true, extra: ["-b:a", "320k"])
         func cover(_ url: URL) throws -> Bool { try ffmpeg.probe(url, as: .audio).streams.contains { $0.isAttachedPicture } }
