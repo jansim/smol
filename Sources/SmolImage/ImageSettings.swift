@@ -61,7 +61,7 @@ public struct ImageSettings: CompressionSettings {
         var parts: [String] = []
         if recompress {
             parts.append(maxSize.map { "\($0) px" } ?? "Original size")
-            parts.append("Quality \(Int((quality * 100).rounded()))%")
+            parts.append("Quality \(quality.percent)")
             if let format { parts.append(format.title) }
         } else {
             parts.append("Lossless")
@@ -72,7 +72,7 @@ public struct ImageSettings: CompressionSettings {
 
     public var shortSummary: String {
         guard recompress else { return "Pixels unchanged" }
-        let percent = "\(Int((quality * 100).rounded()))%"
+        let percent = quality.percent
         if let maxSize { return "\(maxSize) px · \(format.map { "\($0.title) " } ?? "")\(percent)" }
         return "\(format?.title ?? "Quality") \(percent)"
     }

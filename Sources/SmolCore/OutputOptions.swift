@@ -9,7 +9,9 @@ public enum OutputLocation: Codable, Hashable, Sendable {
     /// Into a fixed folder, keeping the original file name.
     case folder(URL)
 
-    public static let `default` = OutputLocation.sameFolder(suffix: "-compressed")
+    /// Used when there is no other suffix, or an empty one.
+    public static let defaultSuffix = "-compressed"
+    public static let `default` = OutputLocation.sameFolder(suffix: defaultSuffix)
 
     /// The URL the compressed version of `input` should be written to, with the file name extension
     /// `pathExtension` (by default the input's: compressing can change the container, e.g. MKV to MP4).
@@ -23,12 +25,12 @@ public enum OutputLocation: Codable, Hashable, Sendable {
             if ext.lowercased() == input.pathExtension.lowercased() { return input }
             return Self.unique(in: input.deletingLastPathComponent(), base: base, ext: ext, excluding: taken)
         case .sameFolder(let suffix):
-            let suffix = suffix.isEmpty ? "-compressed" : suffix
+            let suffix = suffix.isEmpty ? Self.defaultSuffix : suffix
             return Self.unique(in: input.deletingLastPathComponent(), base: base + suffix, ext: ext, excluding: taken)
         case .folder(let folder):
             let candidate = folder.appendingPathComponent(base).appendingPathExtension(ext)
             if candidate.standardizedFileURL == input.standardizedFileURL {
-                return Self.unique(in: folder, base: base + "-compressed", ext: ext, excluding: taken)
+                return Self.unique(in: folder, base: base + Self.defaultSuffix, ext: ext, excluding: taken)
             }
             return Self.unique(in: folder, base: base, ext: ext, excluding: taken)
         }
@@ -40,7 +42,7 @@ public enum OutputLocation: Codable, Hashable, Sendable {
         let base = input.deletingPathExtension().lastPathComponent
         let ext = pathExtension ?? input.pathExtension
         var added = ""
-        if case .sameFolder(let suffix) = self { added = suffix.isEmpty ? "-compressed" : suffix }
+        if case .sameFolder(let suffix) = self { added = suffix.isEmpty ? Self.defaultSuffix : suffix }
         return (base, added, ext.isEmpty ? "" : ".\(ext)")
     }
 

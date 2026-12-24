@@ -5,6 +5,7 @@
 
 #include <flate.hh> // Bytes, deflate(), pngPredict()
 
+#include <qpdf/Buffer.hh>
 #include <qpdf/QPDF.hh>
 #include <qpdf/QPDFObjGen.hh>
 #include <qpdf/QPDFObjectHandle.hh>
@@ -89,6 +90,18 @@ void runTasks(std::function<std::unique_ptr<Task>()> const& next, Progress& prog
 // Indirect objects reachable from the trailer: what will be written. (QPDF::getAllObjects also
 // returns objects that are no longer referenced.) With `progress`, lets the caller cancel meanwhile.
 std::vector<QPDFObjectHandle> reachableObjects(QPDF& pdf, Progress* progress = nullptr);
+
+// A copy of the data qpdf returns for a stream.
+inline Bytes bytesOf(std::shared_ptr<Buffer> const& buffer) {
+    return Bytes(reinterpret_cast<char const*>(buffer->getBuffer()), buffer->getSize());
+}
+
+// The names in a stream's /Filter. `ok` is false when it also holds something else.
+std::vector<std::string> filterNames(QPDFObjectHandle filter, bool& ok);
+
+// Reads the table of an Indexed colour space whose base has `n` components: (hival + 1) * n bytes.
+// Returns false when the space is damaged.
+bool readPalette(QPDFObjectHandle indexed, int n, int& hival, Bytes& table);
 
 // Estimated cost of decoding a stream's raw data and compressing it again.
 uint64_t streamCost(QPDFObjectHandle stream);

@@ -62,6 +62,11 @@ extension CompressionSettings {
     }
 }
 
+extension Double {
+    /// A fraction as a percentage, e.g. "60%".
+    public var percent: String { "\(Int((self * 100).rounded()))%" }
+}
+
 /// One file for a module to compress. `Compressor` takes care of everything around it.
 public struct EncodingJob {
     public var input: URL

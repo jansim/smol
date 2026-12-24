@@ -101,25 +101,12 @@ bool parseColorSpace(QPDFObjectHandle cs, ColorSpace& out, bool allow_indexed = 
             if (cs.getArrayNItems() != 4) return false;
             ColorSpace base;
             if (!parseColorSpace(arg, base, false)) return false;
-            int hival = 0;
-            if (!cs.getArrayItem(2).getValueAsInt(hival) || hival < 0 || hival > 255) return false;
-            QPDFObjectHandle lookup = cs.getArrayItem(3);
-            std::string table;
-            if (lookup.isString()) table = lookup.getStringValue();
-            else if (lookup.isStream()) {
-                auto buffer = lookup.getStreamData(qpdf_dl_specialized);
-                table.assign(reinterpret_cast<char const*>(buffer->getBuffer()), buffer->getSize());
-            } else return false;
-            size_t need = size_t(hival + 1) * size_t(base.n);
-            if (table.size() < need) return false;
-            table.resize(need);
+            if (!readPalette(cs, base.n, out.hival, out.palette)) return false;
             out.indexed = true;
             out.family = base.family;
             out.n = 1;
             out.base = base.object;
             out.base_n = base.n;
-            out.hival = hival;
-            out.palette = std::move(table);
             return true;
         } else {
             return false;
@@ -370,23 +357,6 @@ bool isDefaultDecode(QPDFObjectHandle decode, int n, bool indexed, int bpc) {
     return true;
 }
 
-std::vector<std::string> filterNames(QPDFObjectHandle filter, bool& ok) {
-    std::vector<std::string> names;
-    ok = true;
-    if (filter.isName()) {
-        names.push_back(filter.getName());
-    } else if (filter.isArray()) {
-        for (int i = 0; i < filter.getArrayNItems(); ++i) {
-            QPDFObjectHandle f = filter.getArrayItem(i);
-            if (!f.isName()) ok = false;
-            else names.push_back(f.getName());
-        }
-    } else if (!filter.isNull()) {
-        ok = false;
-    }
-    return names;
-}
-
 // The parameters of each filter, as qpdf reads them: an array has one entry per filter, a single
 // dictionary applies to all.
 QPDFObjectHandle parmsOf(QPDFObjectHandle parms, int index) {
@@ -407,9 +377,9 @@ Bytes unwrapJPEG(QPDFObjectHandle image, Bytes const& raw) {
     // A scratch stream with just those filters; nothing refers to it, so it isn't written.
     QPDFObjectHandle scratch = image.getQPDF().newStream();
     scratch.replaceStreamData(raw, outer, outer_parms);
-    auto decoded = scratch.getStreamData(qpdf_dl_specialized);
+    Bytes decoded = bytesOf(scratch.getStreamData(qpdf_dl_specialized));
     scratch.replaceStreamData(Bytes(), QPDFObjectHandle::newNull(), QPDFObjectHandle::newNull()); // free its copy
-    return Bytes(reinterpret_cast<char const*>(decoded->getBuffer()), decoded->getSize());
+    return decoded;
 }
 
 bool Job::prepare() {
@@ -464,7 +434,7 @@ bool Job::prepare() {
         QPDFObjectHandle parms = parmsOf(dict_.getKey("/DecodeParms"), int(filters.size()) - 1);
         if (parms.isDictionary() && parms.hasKey("/ColorTransform")) return false;
         if (cs_.indexed) return false;
-        jpeg_data_.assign(reinterpret_cast<char const*>(raw->getBuffer()), raw->getSize());
+        jpeg_data_ = bytesOf(raw);
         if (filters.size() > 1) jpeg_data_ = unwrapJPEG(image_, jpeg_data_);
         auto const* data = reinterpret_cast<unsigned char const*>(jpeg_data_.data());
         if (!smol_jpeg_info(data, jpeg_data_.size(), &jpeg_)) return false;
