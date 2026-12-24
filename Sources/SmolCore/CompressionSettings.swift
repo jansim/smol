@@ -62,6 +62,11 @@ extension CompressionSettings {
     }
 }
 
+extension Double {
+    /// A fraction as a percentage, e.g. "60%".
+    public var percent: String { "\(Int((self * 100).rounded()))%" }
+}
+
 /// One file for a module to compress. `Compressor` takes care of everything around it.
 public struct EncodingJob {
     public var input: URL
@@ -94,6 +99,8 @@ public struct MediaInfo: Hashable, Sendable {
     /// As ffmpeg calls it.
     public var codec: String?
     public var bitRate: Int?
+    /// Audio channels.
+    public var channels: Int?
     public var hasTransparency = false
     /// Needs a password before it can be compressed.
     public var isLocked = false

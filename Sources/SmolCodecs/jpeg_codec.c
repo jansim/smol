@@ -33,6 +33,15 @@ static void install_errors(j_common_ptr cinfo, ErrorManager* err) {
 // Refuse absurd dimensions before allocating (corrupt or hostile files).
 static const unsigned long long max_pixels = 400ULL * 1000 * 1000;
 
+static void read_info(const struct jpeg_decompress_struct* cinfo, SmolJPEGInfo* info) {
+    info->width = (int)cinfo->image_width;
+    info->height = (int)cinfo->image_height;
+    info->components = cinfo->num_components;
+    info->adobe_marker = cinfo->saw_Adobe_marker;
+    info->ycck = cinfo->jpeg_color_space == JCS_YCCK;
+    info->precision = cinfo->data_precision;
+}
+
 int smol_jpeg_info(const unsigned char* data, size_t size, SmolJPEGInfo* info) {
     struct jpeg_decompress_struct cinfo;
     ErrorManager err;
@@ -44,14 +53,7 @@ int smol_jpeg_info(const unsigned char* data, size_t size, SmolJPEGInfo* info) {
     jpeg_create_decompress(&cinfo);
     jpeg_mem_src(&cinfo, data, (unsigned long)size);
     jpeg_read_header(&cinfo, TRUE);
-    info->width = (int)cinfo.image_width;
-    info->height = (int)cinfo.image_height;
-    info->components = cinfo.num_components;
-    info->adobe_marker = cinfo.saw_Adobe_marker;
-    info->adobe_transform = cinfo.Adobe_transform;
-    info->ycck = cinfo.jpeg_color_space == JCS_YCCK;
-    info->progressive = cinfo.progressive_mode;
-    info->precision = cinfo.data_precision;
+    read_info(&cinfo, info);
     jpeg_destroy_decompress(&cinfo);
     return 1;
 }
@@ -96,14 +98,7 @@ unsigned char* smol_jpeg_decode(const unsigned char* data, size_t size, SmolJPEG
         JSAMPROW row = pixels + stride * cinfo.output_scanline;
         jpeg_read_scanlines(&cinfo, &row, 1);
     }
-    info->width = (int)cinfo.output_width;
-    info->height = (int)cinfo.output_height;
-    info->components = cinfo.output_components;
-    info->adobe_marker = cinfo.saw_Adobe_marker;
-    info->adobe_transform = cinfo.Adobe_transform;
-    info->ycck = cinfo.jpeg_color_space == JCS_YCCK;
-    info->progressive = cinfo.progressive_mode;
-    info->precision = cinfo.data_precision;
+    read_info(&cinfo, info);
     jpeg_finish_decompress(&cinfo);
     jpeg_destroy_decompress(&cinfo);
     return pixels;

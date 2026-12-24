@@ -5,6 +5,7 @@
 
 #include <flate.hh> // Bytes, deflate(), pngPredict()
 
+#include <qpdf/Buffer.hh>
 #include <qpdf/QPDF.hh>
 #include <qpdf/QPDFObjGen.hh>
 #include <qpdf/QPDFObjectHandle.hh>
@@ -90,17 +91,25 @@ void runTasks(std::function<std::unique_ptr<Task>()> const& next, Progress& prog
 // returns objects that are no longer referenced.) With `progress`, lets the caller cancel meanwhile.
 std::vector<QPDFObjectHandle> reachableObjects(QPDF& pdf, Progress* progress = nullptr);
 
+// A copy of the data qpdf returns for a stream.
+inline Bytes bytesOf(std::shared_ptr<Buffer> const& buffer) {
+    return Bytes(reinterpret_cast<char const*>(buffer->getBuffer()), buffer->getSize());
+}
+
+// The names in a stream's /Filter. `ok` is false when it also holds something else.
+std::vector<std::string> filterNames(QPDFObjectHandle filter, bool& ok);
+
+// Reads the table of an Indexed colour space whose base has `n` components: (hival + 1) * n bytes.
+// Returns false when the space is damaged.
+bool readPalette(QPDFObjectHandle indexed, int n, int& hival, Bytes& table);
+
 // Estimated cost of decoding a stream's raw data and compressing it again.
 uint64_t streamCost(QPDFObjectHandle stream);
 
 // Codecs.cc ---------------------------------------------------------------------------------------
 
-// CCITT Group 4 (T.6) encoding of a 1-bit image, rows padded to whole bytes, MSB first. Sample
-// value 0 is coded as black, so with /BlackIs1 false the decoded samples are bit-identical.
-Bytes ccittG4(uint8_t const* bits, int width, int height);
-
-// Lossless JBIG2 (generic region) encoding of the same kind of 1-bit image, as an embedded stream
-// for /JBIG2Decode without globals.
+// Lossless JBIG2 (generic region) encoding of a 1-bit image, rows padded to whole bytes, MSB first,
+// as an embedded stream for /JBIG2Decode without globals.
 Bytes jbig2Generic(uint8_t const* bits, int width, int height);
 
 // Placement.cc ------------------------------------------------------------------------------------
@@ -125,7 +134,7 @@ void convertToGray(QPDF& pdf, Progress& progress);
 // Images.cc ---------------------------------------------------------------------------------------
 
 // Estimated cost of optimising an image.
-uint64_t imageCost(QPDFObjectHandle image, SmolOptions const& options);
+uint64_t imageCost(QPDFObjectHandle image);
 
 void optimizeImages(QPDF& pdf, SmolOptions const& options, SmolStats& stats, Progress& progress);
 

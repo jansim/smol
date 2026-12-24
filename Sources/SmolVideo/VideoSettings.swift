@@ -54,7 +54,7 @@ public struct VideoSettings: CompressionSettings {
         var parts: [String] = []
         if reencodeVideo {
             parts.append(maxResolution.map { "\($0)p" } ?? "Original resolution")
-            parts.append("\(codec.shortName) \(Int((quality * 100).rounded()))%")
+            parts.append("\(codec.shortName) \(quality.percent)")
             if let maxFrameRate { parts.append("\(maxFrameRate) fps") }
         } else {
             parts.append("Lossless")
@@ -70,7 +70,7 @@ public struct VideoSettings: CompressionSettings {
 
     public var shortSummary: String {
         guard reencodeVideo else { return "Streams copied" }
-        let codec = "\(codec.shortName) \(Int((quality * 100).rounded()))%"
+        let codec = "\(codec.shortName) \(quality.percent)"
         return maxResolution.map { "\($0)p · \(codec)" } ?? codec
     }
 

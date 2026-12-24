@@ -26,9 +26,6 @@ struct Theme: Equatable {
 
         var color: Color { Color(.sRGB, red: red / 255, green: green / 255, blue: blue / 255) }
 
-        /// "#7A3FE4"
-        var hex: String { String(format: "#%02X%02X%02X", Int(red), Int(green), Int(blue)) }
-
         /// The color `amount` (0 to 1) of the way to another one.
         func mixed(with other: RGB, _ amount: Double) -> RGB {
             RGB(

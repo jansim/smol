@@ -164,7 +164,7 @@ final class VideoTests: FFmpegTests {
         }
     }
 
-    func testParsesDecodableCodecs() {
+    func testParsesLists() {
         let text = """
         Codecs:
          D..... = Decoding supported
@@ -174,7 +174,8 @@ final class VideoTests: FFmpegTests {
          DEAIL. aac                  AAC (Advanced Audio Coding)
          ..A... apple_apac           Apple Positional Audio Codec
         """
-        XCTAssertEqual(FFmpeg.parseDecodableCodecs(text), ["h264", "aac"])
+        XCTAssertEqual(FFmpeg.parseList(text) { $0.first == "D" }, ["h264", "aac"])
+        XCTAssertEqual(FFmpeg.parseList(text), ["h264", "aac", "apple_apac"])
     }
 
     func testConvertsOtherContainersToMP4() throws {

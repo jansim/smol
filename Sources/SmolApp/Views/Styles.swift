@@ -2,17 +2,12 @@ import SwiftUI
 
 /// A prominent capsule button in the colors of the file type, with a soft glow and a little lift on hover.
 struct CompressButtonStyle: ButtonStyle {
-    enum Size { case regular, large }
-
-    var size: Size = .regular
-
     func makeBody(configuration: Configuration) -> some View {
-        CompressButton(configuration: configuration, size: size)
+        CompressButton(configuration: configuration)
     }
 
     private struct CompressButton: View {
         let configuration: ButtonStyleConfiguration
-        let size: Size
         @Environment(\.theme) private var theme
         @Environment(\.isEnabled) private var isEnabled
         @State private var isHovering = false
@@ -20,10 +15,10 @@ struct CompressButtonStyle: ButtonStyle {
         var body: some View {
             let pressed = configuration.isPressed
             configuration.label
-                .font(.system(size: size == .large ? 17 : 13, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.7))
-                .padding(.horizontal, size == .large ? 28 : 16)
-                .padding(.vertical, size == .large ? 12 : 6)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 12)
                 .background {
                     Capsule()
                         .fill(LinearGradient(

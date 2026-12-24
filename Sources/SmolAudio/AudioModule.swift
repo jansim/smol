@@ -21,11 +21,12 @@ extension AudioSettings {
         info.duration = probe.duration
         info.codec = audio.codec
         info.bitRate = audio.bitRate ?? probe.bitRate
+        info.channels = audio.channels
         return info
     }
 
     public func outputExtension(for input: URL, info: MediaInfo?) -> String {
-        if let info, let source = info.codec, copies(source, bitRate: info.bitRate, channels: nil) { return input.pathExtension }
+        if let info, let source = info.codec, copies(source, bitRate: info.bitRate, channels: info.channels) { return input.pathExtension }
         // Audiobooks stay audiobooks.
         if codec == .aac, input.pathExtension.lowercased() == "m4b" { return input.pathExtension }
         return codec.fileExtension
@@ -67,7 +68,8 @@ extension AudioSettings {
         let ext = output.pathExtension.lowercased()
 
         // Copied audio keeps its container, so the extension tells what was decided for the file's name.
-        if copies(audio.codec, bitRate: audio.bitRate ?? probe.bitRate, channels: nil), ext == input.pathExtension.lowercased() {
+        let copied = copies(audio.codec, bitRate: audio.bitRate ?? probe.bitRate, channels: audio.channels)
+        if copied, ext == input.pathExtension.lowercased() {
             a += ["-c:a", "copy"]
         } else {
             a += try encoderArguments(for: audio, encoders: encoders)

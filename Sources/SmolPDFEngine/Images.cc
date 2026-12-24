@@ -6,7 +6,7 @@
 //
 //   - Flate with PNG predictors, tuned per row        (any image)
 //   - fewer bits per sample, a palette, true gray      (when that is exact)
-//   - JBIG2 generic region and CCITT Group 4           (1-bit images and masks)
+//   - JBIG2 generic region                             (1-bit images and masks)
 //   - optimised Huffman tables / progressive JPEG      (JPEGs, without touching pixels)
 //   - JPEG at the chosen quality                       (photographic content, lossy)
 //   - downsampling to the target resolution            (lossy)
@@ -101,25 +101,12 @@ bool parseColorSpace(QPDFObjectHandle cs, ColorSpace& out, bool allow_indexed = 
             if (cs.getArrayNItems() != 4) return false;
             ColorSpace base;
             if (!parseColorSpace(arg, base, false)) return false;
-            int hival = 0;
-            if (!cs.getArrayItem(2).getValueAsInt(hival) || hival < 0 || hival > 255) return false;
-            QPDFObjectHandle lookup = cs.getArrayItem(3);
-            std::string table;
-            if (lookup.isString()) table = lookup.getStringValue();
-            else if (lookup.isStream()) {
-                auto buffer = lookup.getStreamData(qpdf_dl_specialized);
-                table.assign(reinterpret_cast<char const*>(buffer->getBuffer()), buffer->getSize());
-            } else return false;
-            size_t need = size_t(hival + 1) * size_t(base.n);
-            if (table.size() < need) return false;
-            table.resize(need);
+            if (!readPalette(cs, base.n, out.hival, out.palette)) return false;
             out.indexed = true;
             out.family = base.family;
             out.n = 1;
             out.base = base.object;
             out.base_n = base.n;
-            out.hival = hival;
-            out.palette = std::move(table);
             return true;
         } else {
             return false;
@@ -266,7 +253,7 @@ QPDFObjectHandle intObj(long long v) {
     return QPDFObjectHandle::newInteger(v);
 }
 
-enum class Codec { Flate, CCITT, JBIG2, DCT };
+enum class Codec { Flate, JBIG2, DCT };
 
 // One way of storing the image. Candidates are made on worker threads, so they hold no new qpdf
 // objects: Job::apply makes those.
@@ -370,23 +357,6 @@ bool isDefaultDecode(QPDFObjectHandle decode, int n, bool indexed, int bpc) {
     return true;
 }
 
-std::vector<std::string> filterNames(QPDFObjectHandle filter, bool& ok) {
-    std::vector<std::string> names;
-    ok = true;
-    if (filter.isName()) {
-        names.push_back(filter.getName());
-    } else if (filter.isArray()) {
-        for (int i = 0; i < filter.getArrayNItems(); ++i) {
-            QPDFObjectHandle f = filter.getArrayItem(i);
-            if (!f.isName()) ok = false;
-            else names.push_back(f.getName());
-        }
-    } else if (!filter.isNull()) {
-        ok = false;
-    }
-    return names;
-}
-
 // The parameters of each filter, as qpdf reads them: an array has one entry per filter, a single
 // dictionary applies to all.
 QPDFObjectHandle parmsOf(QPDFObjectHandle parms, int index) {
@@ -407,9 +377,9 @@ Bytes unwrapJPEG(QPDFObjectHandle image, Bytes const& raw) {
     // A scratch stream with just those filters; nothing refers to it, so it isn't written.
     QPDFObjectHandle scratch = image.getQPDF().newStream();
     scratch.replaceStreamData(raw, outer, outer_parms);
-    auto decoded = scratch.getStreamData(qpdf_dl_specialized);
+    Bytes decoded = bytesOf(scratch.getStreamData(qpdf_dl_specialized));
     scratch.replaceStreamData(Bytes(), QPDFObjectHandle::newNull(), QPDFObjectHandle::newNull()); // free its copy
-    return Bytes(reinterpret_cast<char const*>(decoded->getBuffer()), decoded->getSize());
+    return decoded;
 }
 
 bool Job::prepare() {
@@ -464,7 +434,7 @@ bool Job::prepare() {
         QPDFObjectHandle parms = parmsOf(dict_.getKey("/DecodeParms"), int(filters.size()) - 1);
         if (parms.isDictionary() && parms.hasKey("/ColorTransform")) return false;
         if (cs_.indexed) return false;
-        jpeg_data_.assign(reinterpret_cast<char const*>(raw->getBuffer()), raw->getSize());
+        jpeg_data_ = bytesOf(raw);
         if (filters.size() > 1) jpeg_data_ = unwrapJPEG(image_, jpeg_data_);
         auto const* data = reinterpret_cast<unsigned char const*>(jpeg_data_.data());
         if (!smol_jpeg_info(data, jpeg_data_.size(), &jpeg_)) return false;
@@ -511,12 +481,6 @@ void Job::addFlate(Bytes const& samples, int w, int h, int n, int bpc, Candidate
     }
     if (n == 1 && bpc == 1) {
         progress_.check();
-        Candidate c = base;
-        c.codec = Codec::CCITT;
-        c.data = ccittG4(reinterpret_cast<uint8_t const*>(samples.data()), w, h);
-        c.label = "g4";
-        candidates_.push_back(std::move(c));
-
         Candidate j = base;
         j.codec = Codec::JBIG2;
         j.data = jbig2Generic(reinterpret_cast<uint8_t const*>(samples.data()), w, h);
@@ -773,7 +737,7 @@ void Job::run(Progress& progress) {
         appendf(debug_, "image %d %d: %dx%d bpc %d n %d%s%s dpi %.0f, original %zu (%.2fs)\n",
                 image_.getObjGen().getObj(), image_.getObjGen().getGen(), w_, h_, bpc_, cs_.n, dct_ ? " jpeg" : "",
                 cs_.indexed ? " indexed" : "", dpi, original, now() - started);
-        static char const* const codecs[] = {"/FlateDecode", "/CCITTFaxDecode", "/JBIG2Decode", "/DCTDecode"};
+        static char const* const codecs[] = {"/FlateDecode", "/JBIG2Decode", "/DCTDecode"};
         for (auto const& c : candidates_) {
             appendf(debug_, "  %-16s %4dx%-4d bpc %d %s%s%s %zu\n", c.label.c_str(), c.w, c.h, c.bpc,
                     codecs[int(c.codec)], c.lossy ? " lossy" : "", c.resampled ? " resampled" : "", c.data.size());
@@ -831,10 +795,6 @@ void Job::apply(bool failed) {
             });
         }
         break;
-    case Codec::CCITT:
-        filter = name("/CCITTFaxDecode");
-        parms = QPDFObjectHandle::newDictionary({{"/K", intObj(-1)}, {"/Columns", intObj(best.w)}, {"/Rows", intObj(best.h)}});
-        break;
     case Codec::JBIG2: filter = name("/JBIG2Decode"); break;
     case Codec::DCT: filter = name("/DCTDecode"); break;
     }
@@ -857,13 +817,11 @@ void Job::apply(bool failed) {
 
     stats_.images_changed++;
     if (best.resampled) stats_.images_downsampled++;
-    stats_.image_bytes_before += (long long)original_;
-    stats_.image_bytes_after += (long long)best.data.size();
 }
 
 } // namespace
 
-uint64_t imageCost(QPDFObjectHandle image, SmolOptions const& options) {
+uint64_t imageCost(QPDFObjectHandle image) {
     // Measured: about 200 ns per byte of samples for Flate (libdeflate's best level dominates), and
     // 50 ns for JPEGs, whether optimised or re-encoded.
     QPDFObjectHandle dict = image.getDict();
@@ -940,7 +898,7 @@ void optimizeImages(QPDF& pdf, SmolOptions const& options, SmolStats& stats, Pro
                 } else {
                     dpi = dpiOf(og);
                 }
-                uint64_t cost = imageCost(image, options);
+                uint64_t cost = imageCost(image);
                 try {
                     auto job = std::make_unique<Job>(image, options, dpi, is_smask, matte_parents.count(og) > 0, cost,
                                                      stats, progress);

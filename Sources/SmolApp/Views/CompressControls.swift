@@ -122,7 +122,7 @@ struct CompressControls: View {
                 Text(compressTitle)
                     .frame(minWidth: 140)
             }
-            .buttonStyle(CompressButtonStyle(size: .large))
+            .buttonStyle(CompressButtonStyle())
             .disabled(!model.canCompress)
             .keyboardShortcut(.defaultAction)
             .fixedSize()
@@ -178,10 +178,7 @@ private struct SuffixField: View {
         @Bindable var settings = model.settings
         HStack(spacing: 8) {
             Text("Suffix:")
-            TextField("Suffix", text: Binding(
-                get: { settings.suffix },
-                set: { settings.suffix = AppSettings.cleanSuffix($0) }
-            ), prompt: Text(AppSettings.defaultSuffix))
+            TextField("Suffix", text: $settings.typedSuffix, prompt: Text(OutputLocation.defaultSuffix))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .foregroundStyle(.primary)

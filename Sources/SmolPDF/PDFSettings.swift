@@ -27,7 +27,7 @@ public struct PDFSettings: CompressionSettings {
         var parts: [String] = []
         if compressImages {
             parts.append(maxResolution.map { "\($0) dpi" } ?? "Original resolution")
-            parts.append("JPEG \(Int((imageQuality * 100).rounded()))%")
+            parts.append("JPEG \(imageQuality.percent)")
         } else {
             parts.append("Lossless")
         }
@@ -38,7 +38,7 @@ public struct PDFSettings: CompressionSettings {
 
     public var shortSummary: String {
         guard compressImages else { return "Pixels unchanged" }
-        let quality = "JPEG \(Int((imageQuality * 100).rounded()))%"
+        let quality = "JPEG \(imageQuality.percent)"
         return maxResolution.map { "\($0) dpi · \(quality)" } ?? quality
     }
 
