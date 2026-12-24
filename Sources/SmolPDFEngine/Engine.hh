@@ -108,12 +108,8 @@ uint64_t streamCost(QPDFObjectHandle stream);
 
 // Codecs.cc ---------------------------------------------------------------------------------------
 
-// CCITT Group 4 (T.6) encoding of a 1-bit image, rows padded to whole bytes, MSB first. Sample
-// value 0 is coded as black, so with /BlackIs1 false the decoded samples are bit-identical.
-Bytes ccittG4(uint8_t const* bits, int width, int height);
-
-// Lossless JBIG2 (generic region) encoding of the same kind of 1-bit image, as an embedded stream
-// for /JBIG2Decode without globals.
+// Lossless JBIG2 (generic region) encoding of a 1-bit image, rows padded to whole bytes, MSB first,
+// as an embedded stream for /JBIG2Decode without globals.
 Bytes jbig2Generic(uint8_t const* bits, int width, int height);
 
 // Placement.cc ------------------------------------------------------------------------------------

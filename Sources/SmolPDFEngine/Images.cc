@@ -6,7 +6,7 @@
 //
 //   - Flate with PNG predictors, tuned per row        (any image)
 //   - fewer bits per sample, a palette, true gray      (when that is exact)
-//   - JBIG2 generic region and CCITT Group 4           (1-bit images and masks)
+//   - JBIG2 generic region                             (1-bit images and masks)
 //   - optimised Huffman tables / progressive JPEG      (JPEGs, without touching pixels)
 //   - JPEG at the chosen quality                       (photographic content, lossy)
 //   - downsampling to the target resolution            (lossy)
@@ -253,7 +253,7 @@ QPDFObjectHandle intObj(long long v) {
     return QPDFObjectHandle::newInteger(v);
 }
 
-enum class Codec { Flate, CCITT, JBIG2, DCT };
+enum class Codec { Flate, JBIG2, DCT };
 
 // One way of storing the image. Candidates are made on worker threads, so they hold no new qpdf
 // objects: Job::apply makes those.
@@ -481,12 +481,6 @@ void Job::addFlate(Bytes const& samples, int w, int h, int n, int bpc, Candidate
     }
     if (n == 1 && bpc == 1) {
         progress_.check();
-        Candidate c = base;
-        c.codec = Codec::CCITT;
-        c.data = ccittG4(reinterpret_cast<uint8_t const*>(samples.data()), w, h);
-        c.label = "g4";
-        candidates_.push_back(std::move(c));
-
         Candidate j = base;
         j.codec = Codec::JBIG2;
         j.data = jbig2Generic(reinterpret_cast<uint8_t const*>(samples.data()), w, h);
@@ -743,7 +737,7 @@ void Job::run(Progress& progress) {
         appendf(debug_, "image %d %d: %dx%d bpc %d n %d%s%s dpi %.0f, original %zu (%.2fs)\n",
                 image_.getObjGen().getObj(), image_.getObjGen().getGen(), w_, h_, bpc_, cs_.n, dct_ ? " jpeg" : "",
                 cs_.indexed ? " indexed" : "", dpi, original, now() - started);
-        static char const* const codecs[] = {"/FlateDecode", "/CCITTFaxDecode", "/JBIG2Decode", "/DCTDecode"};
+        static char const* const codecs[] = {"/FlateDecode", "/JBIG2Decode", "/DCTDecode"};
         for (auto const& c : candidates_) {
             appendf(debug_, "  %-16s %4dx%-4d bpc %d %s%s%s %zu\n", c.label.c_str(), c.w, c.h, c.bpc,
                     codecs[int(c.codec)], c.lossy ? " lossy" : "", c.resampled ? " resampled" : "", c.data.size());
@@ -800,10 +794,6 @@ void Job::apply(bool failed) {
                 {"/Columns", intObj(best.w)},
             });
         }
-        break;
-    case Codec::CCITT:
-        filter = name("/CCITTFaxDecode");
-        parms = QPDFObjectHandle::newDictionary({{"/K", intObj(-1)}, {"/Columns", intObj(best.w)}, {"/Rows", intObj(best.h)}});
         break;
     case Codec::JBIG2: filter = name("/JBIG2Decode"); break;
     case Codec::DCT: filter = name("/DCTDecode"); break;
