@@ -61,8 +61,11 @@ smol needs macOS 14 or later. Releases are universal: they run on Apple silicon 
 brew install --cask jansim/tools/smol
 ```
 
-This puts the latest release of smol in Applications and the command-line tool `smol` on your `PATH`, and
-installs ffmpeg. Use the full name `jansim/tools/smol` the first time: installing a cask by its full name is
+This puts the latest release of smol in Applications and the command-line tool `smol` on your `PATH`. It
+doesn't install ffmpeg, which only videos and audio need: smol finds the one you have, or tells you how to
+install it (`brew install ffmpeg`).
+
+Use the full name `jansim/tools/smol` the first time: installing a cask by its full name is
 how you tell Homebrew to trust it. Homebrew 6 and later won't load casks from other taps until you trust them.
 The cask always points at the newest release, so a plain `brew upgrade` does not notice new ones;
 `brew upgrade --greedy smol` fetches it. `brew uninstall --cask --zap smol` removes it, including its settings
