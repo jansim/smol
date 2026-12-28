@@ -55,6 +55,21 @@ Homebrew (`brew install ffmpeg`). Images and PDFs work without it.
 
 smol needs macOS 14 or later. Releases are universal: they run on Apple silicon and Intel Macs.
 
+### With Homebrew
+
+```sh
+brew install --cask jansim/tools/smol
+```
+
+This puts the latest release of smol in Applications and the command-line tool `smol` on your `PATH`, and
+installs ffmpeg. Use the full name `jansim/tools/smol` the first time: installing a cask by its full name is
+how you tell Homebrew to trust it. Homebrew 6 and later won't load casks from other taps until you trust them.
+The cask always points at the newest release, so a plain `brew upgrade` does not notice new ones;
+`brew upgrade --greedy smol` fetches it. `brew uninstall --cask --zap smol` removes it, including its settings
+and history.
+
+### By hand
+
 Download `smol.zip` from the [latest release](https://github.com/jansim/smol/releases/latest), unzip it
 and move smol to Applications. For videos and audio, install ffmpeg too (`brew install ffmpeg`). The
 command-line tool is inside the app (see [Command line](#command-line)), and in the release on its own as
@@ -75,12 +90,14 @@ notarized. When you download it with a browser, macOS refuses to open it the fir
   `xattr -dr com.apple.quarantine /Applications/smol.app` (and `xattr -d com.apple.quarantine smol` for the
   separate command-line tool).
 
-If you would rather not trust a prebuilt app, build it from source.
+The Homebrew cask removes the quarantine flag for you after installing. If you would rather not trust a
+prebuilt app, build it from source.
 
 ## Command line
 
-The tool is at `/Applications/smol.app/Contents/Resources/smol` (or use `swift run smol …` in a checkout). It
-takes files of all types at once and gives each the settings that apply to it:
+The Homebrew cask puts `smol` on your `PATH`. Otherwise it is at
+`/Applications/smol.app/Contents/Resources/smol` (or use `swift run smol …` in a checkout). It takes files of
+all types at once and gives each the settings that apply to it:
 
 ```sh
 smol ~/Desktop/holiday                       # everything in a folder, recursively
@@ -102,11 +119,13 @@ tests. The bundled libraries are submodules: clone with `--recurse-submodules`, 
 scripts/build-app.sh && open build/smol.app
 ```
 
-`ARCHS="arm64 x86_64" scripts/build-app.sh` builds universal binaries. Pushing a tag such as `v2.0` builds them
-with that version, tries the command-line tool on a file of each type and publishes the zipped app (`smol.zip`)
-and the command-line tool (`smol-cli.tar.gz`) in a GitHub release. A release published in the GitHub UI, new or
-from a draft, is built the same way and gets the binaries uploaded in place, keeping its notes. GitHub starts
-no workflow for drafts, so to fill a draft, run the Release workflow by hand with its tag.
+`ARCHS="arm64 x86_64" scripts/build-app.sh` builds universal binaries. Pushing a tag such as `v2.0` builds
+them with that version, tries the command-line tool on a file of each type and publishes the zipped app
+(`smol.zip`) and the command-line tool (`smol-cli.tar.gz`) in a GitHub release. The Homebrew cask, in
+[jansim/homebrew-tools](https://github.com/jansim/homebrew-tools), always installs the latest release, so it
+needs no update. A release published in the GitHub UI, new or from a draft, is built the same way and gets the
+binaries uploaded in place, keeping its notes. GitHub starts no workflow for drafts, so to fill a draft, run
+the Release workflow by hand with its tag.
 
 For development, `swift run SmolApp` starts the app without bundling, and `swift test` runs the tests. All but
 the app also builds on Linux, without HEIC, TIFF, BMP and WebP, which come from macOS.
