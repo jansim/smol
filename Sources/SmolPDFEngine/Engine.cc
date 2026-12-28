@@ -19,6 +19,35 @@
 
 namespace smol {
 
+std::vector<std::string> filterNames(QPDFObjectHandle filter, bool& ok) {
+    std::vector<std::string> names;
+    ok = true;
+    if (filter.isName()) {
+        names.push_back(filter.getName());
+    } else if (filter.isArray()) {
+        for (int i = 0; i < filter.getArrayNItems(); ++i) {
+            QPDFObjectHandle f = filter.getArrayItem(i);
+            if (!f.isName()) ok = false;
+            else names.push_back(f.getName());
+        }
+    } else if (!filter.isNull()) {
+        ok = false;
+    }
+    return names;
+}
+
+bool readPalette(QPDFObjectHandle indexed, int n, int& hival, Bytes& table) {
+    if (!indexed.getArrayItem(2).getValueAsInt(hival) || hival < 0 || hival > 255) return false;
+    QPDFObjectHandle lookup = indexed.getArrayItem(3);
+    if (lookup.isString()) table = lookup.getStringValue();
+    else if (lookup.isStream()) table = bytesOf(lookup.getStreamData(qpdf_dl_specialized));
+    else return false;
+    size_t size = size_t(hival + 1) * size_t(n);
+    if (table.size() < size) return false;
+    table.resize(size);
+    return true;
+}
+
 std::vector<QPDFObjectHandle> reachableObjects(QPDF& pdf, Progress* progress) {
     std::vector<QPDFObjectHandle> found;
     std::set<QPDFObjGen> seen;
@@ -130,23 +159,12 @@ void removeContent(QPDF& pdf, SmolOptions const& o, Progress& progress) {
     }
 }
 
-std::string rawData(QPDFObjectHandle stream) {
-    auto buffer = stream.getRawStreamData();
-    return std::string(reinterpret_cast<char const*>(buffer->getBuffer()), buffer->getSize());
-}
-
 bool hasLossyOrImageFilter(QPDFObjectHandle filter) {
-    std::vector<QPDFObjectHandle> filters;
-    if (filter.isArray()) filters = filter.getArrayAsVector();
-    else filters.push_back(filter);
-    for (auto& f : filters) {
-        if (!f.isName()) continue;
-        std::string n = f.getName();
-        if (n == "/DCTDecode" || n == "/JPXDecode" || n == "/JBIG2Decode" || n == "/CCITTFaxDecode" || n == "/Crypt") {
-            return true;
-        }
-    }
-    return false;
+    bool ok = true;
+    auto names = filterNames(filter, ok);
+    return std::any_of(names.begin(), names.end(), [](std::string const& n) {
+        return n == "/DCTDecode" || n == "/JPXDecode" || n == "/JBIG2Decode" || n == "/CCITTFaxDecode" || n == "/Crypt";
+    });
 }
 
 // Whether recompressStreams handles a stream: anything but images (handled already), what the
@@ -211,9 +229,8 @@ void recompressStreams(QPDF& pdf, SmolStats& stats, Progress& progress) {
                 uint64_t cost = streamCost(obj);
                 if (!hasLossyOrImageFilter(obj.getDict().getKey("/Filter"))) {
                     try {
-                        auto decoded = obj.getStreamData(qpdf_dl_specialized);
+                        Bytes data = bytesOf(obj.getStreamData(qpdf_dl_specialized));
                         size_t original = obj.getRawStreamData()->getSize();
-                        Bytes data(reinterpret_cast<char const*>(decoded->getBuffer()), decoded->getSize());
                         return std::make_unique<Recompression>(obj, std::move(data), original, cost, stats, progress);
                     } catch (std::exception&) {
                         // Undecodable: keep as is.
@@ -265,7 +282,7 @@ void mergeDuplicateStreams(QPDF& pdf, SmolStats& stats, Progress& progress) {
         copy.removeKey("/Length");
         std::string data;
         try {
-            data = rawData(obj);
+            data = bytesOf(obj.getRawStreamData());
         } catch (std::exception&) {
             continue;
         }
@@ -277,7 +294,7 @@ void mergeDuplicateStreams(QPDF& pdf, SmolStats& stats, Progress& progress) {
         auto& same = by_key[key];
         bool merged = false;
         for (auto& other : same) {
-            if (rawData(other) == data) {
+            if (bytesOf(other.getRawStreamData()) == data) {
                 replacements[obj.getObjGen()] = other;
                 merged = true;
                 break;
@@ -305,7 +322,7 @@ uint64_t plan(QPDF& pdf, std::vector<QPDFPageObjectHelper>& pages, SmolOptions c
         write += uint64_t(std::max(length, 0LL)) * 2;
         if (obj.getDict().getKey("/Subtype").isNameAndEquals("/Image")) {
             images = true;
-            work += imageCost(obj, o);
+            work += imageCost(obj);
         } else if (isRecompressible(obj)) {
             work += streamCost(obj);
         }

@@ -41,12 +41,6 @@ extension PDFSettings {
 
     public func outputExtension(for input: URL, info: MediaInfo?) -> String { "pdf" }
 
-    /// Passes the engine's progress callbacks on.
-    private final class ProgressRelay {
-        let report: (Double) -> Void
-        init(_ report: @escaping (Double) -> Void) { self.report = report }
-    }
-
     /// The engine re-encodes each image in the format that suits it best, keeps text and vector graphics
     /// intact, and cleans up the file structure. Encryption is kept.
     public func encode(_ job: EncodingJob) throws -> String? {
@@ -67,20 +61,18 @@ extension PDFSettings {
         var stats = SmolStats()
         let messageSize = 1024
         var message = [CChar](repeating: 0, count: messageSize)
-        let relay = ProgressRelay(job.progress)
-        let status = withExtendedLifetime(relay) {
+        var report = job.progress
+        let status = withUnsafeMutablePointer(to: &report) { context in
             job.input.withUnsafeFileSystemRepresentation { inputPath in
                 job.output.withUnsafeFileSystemRepresentation { outputPath in
-                    Self.withOptionalCString(job.password) { passwordPath in
-                        smol_compress(
-                            inputPath, outputPath, passwordPath, &options,
-                            { context, fraction in
-                                Unmanaged<ProgressRelay>.fromOpaque(context!).takeUnretainedValue().report(fraction)
-                                return Task.isCancelled ? 1 : 0
-                            },
-                            Unmanaged.passUnretained(relay).toOpaque(), &stats, &message, messageSize
-                        )
-                    }
+                    smol_compress(
+                        inputPath, outputPath, job.password, &options,
+                        { context, fraction in
+                            context!.assumingMemoryBound(to: ((Double) -> Void).self).pointee(fraction)
+                            return Task.isCancelled ? 1 : 0
+                        },
+                        context, &stats, &message, messageSize
+                    )
                 }
             }
         }
@@ -98,10 +90,5 @@ extension PDFSettings {
         case SMOL_CANCELLED: throw CompressionError.cancelled
         default: throw CompressionError.failed(String(cString: message))
         }
-    }
-
-    private static func withOptionalCString<R>(_ string: String?, _ body: (UnsafePointer<CChar>?) -> R) -> R {
-        guard let string else { return body(nil) }
-        return string.withCString(body)
     }
 }

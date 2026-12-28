@@ -40,8 +40,6 @@ typedef struct SmolStats {
     long images;              /* image objects in the document */
     long images_changed;      /* ... of which were re-encoded */
     long images_downsampled;
-    long long image_bytes_before; /* sizes of the changed images */
-    long long image_bytes_after;
     long streams_recompressed;/* other streams stored with better compression */
     long duplicates_removed;  /* identical streams merged */
 } SmolStats;

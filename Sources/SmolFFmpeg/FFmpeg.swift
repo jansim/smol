@@ -76,39 +76,26 @@ public struct FFmpeg: Hashable, Sendable {
     /// The codecs this ffmpeg can decode, by name (as ffprobe reports them in `codec_name`), or nil when
     /// they couldn't be listed. Read once per ffmpeg.
     public func decodableCodecs() -> Set<String>? {
-        Self.decodableCache.value(for: ffmpeg) {
-            guard let result = try? Self.run(ffmpeg, ["-hide_banner", "-codecs"]), result.status == 0 else { return nil }
-            return Self.parseDecodableCodecs(String(decoding: result.stdout, as: UTF8.self))
-        }
-    }
-
-    /// The decodable codecs in `ffmpeg -codecs` output, whose lines look like
-    /// " DEAIL. aac   AAC (Advanced Audio Coding)", the first flag being D for codecs it can decode.
-    static func parseDecodableCodecs(_ text: String) -> Set<String> {
-        var codecs = Set<String>()
-        var pastHeader = false
-        for line in text.split(separator: "\n") {
-            let words = line.split(separator: " ", maxSplits: 2)
-            if words.first?.allSatisfy({ $0 == "-" }) == true {
-                pastHeader = true
-                continue
-            }
-            guard pastHeader, words.count >= 2, words[0].count == 6, words[0].first == "D" else { continue }
-            codecs.insert(String(words[1]))
-        }
-        return codecs
+        Self.decodableCache.value(for: ffmpeg) { list("-codecs") { $0.first == "D" } }
     }
 
     /// The names of this ffmpeg's encoders, which depend on how it was built. Read once per ffmpeg.
     public func encoders() -> Set<String> {
-        Self.encoderCache.value(for: ffmpeg) {
-            guard let result = try? Self.run(ffmpeg, ["-hide_banner", "-encoders"]), result.status == 0 else { return [] }
-            // Lines look like " A....D aac   AAC (Advanced Audio Coding)", as in the list of codecs.
-            return Set(String(decoding: result.stdout, as: UTF8.self).split(separator: "\n").compactMap { line in
-                let words = line.split(separator: " ", maxSplits: 2)
-                return words.count >= 2 && words[0].count == 6 ? String(words[1]) : nil
-            })
-        }
+        Self.encoderCache.value(for: ffmpeg) { list("-encoders") ?? [] }
+    }
+
+    /// The names ffmpeg lists for `option`, of the entries whose flags pass `filter`.
+    private func list(_ option: String, where filter: (Substring) -> Bool = { _ in true }) -> Set<String>? {
+        guard let result = try? Self.run(ffmpeg, ["-hide_banner", option]), result.status == 0 else { return nil }
+        return Self.parseList(String(decoding: result.stdout, as: UTF8.self), where: filter)
+    }
+
+    /// The names in a list of codecs or encoders. Below a line of dashes, its lines look like
+    /// " DEAIL. aac   AAC (Advanced Audio Coding)": six flags, the name and a description.
+    static func parseList(_ text: String, where filter: (Substring) -> Bool = { _ in true }) -> Set<String> {
+        let lines = text.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2) }
+        let entries = lines.drop { $0.first?.allSatisfy { $0 == "-" } != true }.dropFirst()
+        return Set(entries.filter { $0.count >= 2 && $0[0].count == 6 && filter($0[0]) }.map { String($0[1]) })
     }
 
     private static let decodableCache = Cache<URL, Set<String>?>()
@@ -119,9 +106,7 @@ public struct FFmpeg: Hashable, Sendable {
 
     /// What's in a file, read with ffprobe.
     public func probe(_ url: URL, as kind: MediaKind) throws -> MediaProbe {
-        let result = try Self.run(ffprobe, [
-            "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters", url.path,
-        ])
+        let result = try Self.run(ffprobe, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", url.path])
         guard result.status == 0, let info = MediaProbe(json: result.stdout) else {
             throw CompressionError.cannotOpen(kind)
         }
@@ -133,21 +118,19 @@ public struct FFmpeg: Hashable, Sendable {
     public func frame(of url: URL, duration: Double?, maxSize: Int = 400) -> Data? {
         let time = min(3, (duration ?? 0) * 0.1)
         let scale = "scale=w='min(\(maxSize),iw)':h='min(\(maxSize),ih)':force_original_aspect_ratio=decrease"
-        let result = try? Self.run(ffmpeg, [
-            "-nostdin", "-hide_banner", "-loglevel", "error", "-ss", String(format: "%.3f", time), "-i", url.path,
-            "-map", "0:V:0", "-frames:v", "1", "-vf", scale, "-f", "image2pipe", "-c:v", "png", "pipe:1",
-        ])
-        guard let result, result.status == 0, !result.stdout.isEmpty else { return nil }
-        return result.stdout
+        return picture(["-ss", String(format: "%.3f", time), "-i", url.path, "-map", "0:V:0", "-vf", scale])
     }
 
     /// A waveform of the file's audio as PNG data, on a transparent background. `color` is "#RRGGBB".
     public func waveform(of url: URL, width: Int, height: Int, color: String) -> Data? {
-        let result = try? Self.run(ffmpeg, [
-            "-nostdin", "-hide_banner", "-loglevel", "error", "-i", url.path, "-filter_complex",
-            "[0:a:0]aformat=channel_layouts=mono,showwavespic=s=\(width)x\(height):colors=\(color):scale=sqrt",
-            "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1",
-        ])
+        let waves = "showwavespic=s=\(width)x\(height):colors=\(color):scale=sqrt"
+        return picture(["-i", url.path, "-filter_complex", "[0:a:0]aformat=channel_layouts=mono,\(waves)"])
+    }
+
+    /// The first picture ffmpeg makes with `arguments`, as PNG data.
+    private func picture(_ arguments: [String]) -> Data? {
+        let output = ["-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1"]
+        let result = try? Self.run(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "error"] + arguments + output)
         guard let result, result.status == 0, !result.stdout.isEmpty else { return nil }
         return result.stdout
     }

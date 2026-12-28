@@ -15,9 +15,7 @@ struct SettingsView: View {
 
                 switch settings.destination {
                 case .sameFolder:
-                    TextField("File name suffix", text: Binding(
-                        get: { settings.suffix }, set: { settings.suffix = AppSettings.cleanSuffix($0) }
-                    ), prompt: Text(AppSettings.defaultSuffix))
+                    TextField("File name suffix", text: $settings.typedSuffix, prompt: Text(OutputLocation.defaultSuffix))
                 case .folder:
                     ForEach(MediaKind.allCases) { kind in
                         LabeledContent {

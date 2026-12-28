@@ -16,8 +16,6 @@ public struct MediaProbe: Hashable, Sendable {
         public var width: Int?
         public var height: Int?
         public var pixelFormat: String?
-        /// How samples are stored once decoded, e.g. "s16" or "fltp".
-        public var sampleFormat: String?
         public var sampleRate: Int?
         public var frameRate: Double?
         /// Degrees the player rotates the picture by.
@@ -29,7 +27,6 @@ public struct MediaProbe: Hashable, Sendable {
     public var duration: Double?
     public var bitRate: Int?
     public var streams: [Stream]
-    public var chapters: Int
     /// The container's metadata (title, creation date, location, ...).
     public var tags: [String: String]
 
@@ -95,7 +92,6 @@ public struct MediaProbe: Hashable, Sendable {
         duration = Self.double(format["duration"])
         bitRate = Self.int(format["bit_rate"])
         tags = (format["tags"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
-        chapters = (root["chapters"] as? [Any])?.count ?? 0
         streams = (root["streams"] as? [[String: Any]] ?? []).compactMap { s in
             guard let index = Self.int(s["index"]) else { return nil }
             let kind = Stream.Kind(rawValue: s["codec_type"] as? String ?? "") ?? .other
@@ -106,7 +102,6 @@ public struct MediaProbe: Hashable, Sendable {
             stream.width = Self.int(s["width"])
             stream.height = Self.int(s["height"])
             stream.pixelFormat = s["pix_fmt"] as? String
-            stream.sampleFormat = s["sample_fmt"] as? String
             stream.sampleRate = Self.int(s["sample_rate"])
             stream.frameRate = Self.rate(s["avg_frame_rate"]) ?? Self.rate(s["r_frame_rate"])
             // Rotation is in the display matrix side data, or in a tag in files written by older tools.

@@ -18,8 +18,6 @@ final class AppSettings {
         }
     }
 
-    static let defaultSuffix = "-compressed"
-
     var destination: Destination { didSet { store(destination.rawValue, "destination") } }
     var suffix: String { didSet { store(suffix, "suffix") } }
     /// The folders the user chose, by kind of file. Created when the first file is saved into one.
@@ -33,7 +31,7 @@ final class AppSettings {
     init() {
         let d = UserDefaults.standard
         destination = d.string(forKey: "destination").flatMap(Destination.init) ?? .sameFolder
-        suffix = d.string(forKey: "suffix") ?? Self.defaultSuffix
+        suffix = d.string(forKey: "suffix") ?? OutputLocation.defaultSuffix
         let folders = d.dictionary(forKey: "outputFolders") as? [String: String] ?? [:]
         outputFolders = Dictionary(uniqueKeysWithValues: folders.compactMap { name, path in
             MediaKind(rawValue: name).map { ($0, URL(fileURLWithPath: path, isDirectory: true)) }
@@ -49,7 +47,7 @@ final class AppSettings {
 
     func outputLocation(for kind: MediaKind) -> OutputLocation {
         switch destination {
-        case .sameFolder: .sameFolder(suffix: suffix.isEmpty ? Self.defaultSuffix : suffix)
+        case .sameFolder: .sameFolder(suffix: suffix)
         case .replace: .replaceOriginal
         case .folder: .folder(outputFolder(for: kind))
         }
@@ -84,9 +82,10 @@ final class AppSettings {
         if panel.runModal() == .OK, let url = panel.url { setOutputFolder(url, for: kind) }
     }
 
-    /// Drops what can't be in a file name from a suffix being typed, and keeps it short.
-    static func cleanSuffix(_ text: String) -> String {
-        String(text.filter { !"/:\\\n".contains($0) }.prefix(24))
+    /// The suffix for text fields: drops what can't be in a file name from what is typed, and keeps it short.
+    var typedSuffix: String {
+        get { suffix }
+        set { suffix = String(newValue.filter { !"/:\\\n".contains($0) }.prefix(24)) }
     }
 
     private func store(_ value: Any?, _ key: String) {

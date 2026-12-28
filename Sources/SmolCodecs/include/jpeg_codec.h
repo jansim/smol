@@ -9,11 +9,9 @@ extern "C" {
 
 typedef struct SmolJPEGInfo {
     int width, height, components;
-    int adobe_marker;    // has an Adobe APP14 marker
-    int adobe_transform; // its colour transform: 0 none, 1 YCbCr, 2 YCCK
-    int ycck;            // stored as YCCK
-    int progressive;
-    int precision;       // bits per sample (8 or 12)
+    int adobe_marker; // has an Adobe APP14 marker
+    int ycck;         // stored as YCCK
+    int precision;    // bits per sample (8 or 12)
 } SmolJPEGInfo;
 
 // All functions return NULL (or 0) on failure. Returned buffers are malloc'ed; free() them.

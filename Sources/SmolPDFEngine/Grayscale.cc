@@ -81,16 +81,8 @@ QPDFObjectHandle grayPalette(QPDFObjectHandle cs) {
     }
     Kind base = deviceKind(cs.getArrayItem(1));
     int n = components(base), hival = 0;
-    if (!n || !cs.getArrayItem(2).getValueAsInt(hival) || hival < 0 || hival > 255) return QPDFObjectHandle::newNull();
-    QPDFObjectHandle lookup = cs.getArrayItem(3);
-    std::string table;
-    if (lookup.isString()) {
-        table = lookup.getStringValue();
-    } else if (lookup.isStream()) {
-        auto buffer = lookup.getStreamData(qpdf_dl_specialized);
-        table.assign(reinterpret_cast<char const*>(buffer->getBuffer()), buffer->getSize());
-    }
-    if (table.size() < size_t(hival + 1) * size_t(n)) return QPDFObjectHandle::newNull();
+    Bytes table;
+    if (!n || !readPalette(cs, n, hival, table)) return QPDFObjectHandle::newNull();
     std::string grays;
     for (int i = 0; i <= hival; ++i) {
         double v[4];

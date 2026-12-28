@@ -254,6 +254,23 @@ final class PDFTests: FileTests {
         try assertSameRendering(input, output)
     }
 
+    func testDownsamplesImagesInManySpotColors() throws {
+        // Five inks, of which the first, second and fifth show as red, green and blue.
+        let pixels = Data((0..<(1200 * 900)).flatMap { _ -> [UInt8] in [51, 204, 26, 153, 230] })
+        let input = try makeImagePDF(
+            named: "inks.pdf",
+            image: "/Width 1200 /Height 900 /BitsPerComponent 8 /ColorSpace [/DeviceN [/A /B /C /D /E] /DeviceRGB 6 0 R]",
+            data: pixels,
+            extraObjects: [stream(
+                "/FunctionType 4 /Domain [0 1 0 1 0 1 0 1 0 1] /Range [0 1 0 1 0 1]", Data("{exch pop exch pop}".utf8)
+            )]
+        )
+        let output = dir.appendingPathComponent("out.pdf")
+        let result = try compress(input: input, output: output, settings: .preset(.medium))
+        XCTAssertTrue(try XCTUnwrap(result.notes).contains("downsampled"))
+        try assertSameRendering(input, output)
+    }
+
     func testUnwrapsJPEGsInOtherFilters() throws {
         // Some generators wrap JPEGs in text encodings (ReportLab writes [/ASCII85Decode /DCTDecode]).
         let image = try makeImage(width: 800, height: 600)
