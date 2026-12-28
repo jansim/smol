@@ -6,50 +6,71 @@ import SwiftUI
 struct KindSwitcher: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered: MediaKind?
-
-    private static let segment = CGSize(width: 40, height: 28)
 
     var body: some View {
         let kinds = MediaKind.allCases, theme = app.kind.theme
         HStack(spacing: 0) {
             ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
-                segment(kind, shortcut: index + 1)
+                KindSegment(kind: kind, shortcut: index + 1)
             }
         }
         .overlay {
             // Covers the symbols, and shows them in white where it is.
             LinearGradient(colors: [theme.base, theme.deep], startPoint: .top, endPoint: .bottom)
                 .overlay {
-                    HStack(spacing: 0) { ForEach(kinds) { symbol($0).foregroundStyle(.white) } }
+                    HStack(spacing: 0) { ForEach(kinds) { KindSymbol(kind: $0).foregroundStyle(.white) } }
                 }
                 .mask(alignment: .leading) {
                     Capsule()
-                        .frame(width: Self.segment.width)
-                        .offset(x: Double(kinds.firstIndex(of: app.kind) ?? 0) * Self.segment.width)
+                        .frame(width: KindSymbol.size.width)
+                        .offset(x: Double(kinds.firstIndex(of: app.kind) ?? 0) * KindSymbol.size.width)
+                        // Without motion, it only changes its color.
+                        .animation(reduceMotion ? nil : .kindChange, value: app.kind)
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+        .animation(.kindChange, value: app.kind)
         .padding(4)
         .modifier(SwitcherBackground())
-        .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: app.kind)
-        .animation(.easeOut(duration: 0.12), value: hovered)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("File type")
     }
+}
 
-    private func symbol(_ kind: MediaKind) -> some View {
+private struct KindSymbol: View {
+    static let size = CGSize(width: 40, height: 28)
+    let kind: MediaKind
+
+    var body: some View {
         Image(systemName: kind.symbol)
             .font(.system(size: 13, weight: .semibold))
-            .frame(width: Self.segment.width, height: Self.segment.height)
+            .frame(width: Self.size.width, height: Self.size.height)
     }
+}
 
-    private func segment(_ kind: MediaKind, shortcut: Int) -> some View {
+/// One of the switcher's buttons. It keeps track of the pointer itself, so that hovering doesn't update the
+/// switcher and its glass.
+private struct KindSegment: View {
+    @Environment(AppModel.self) private var app
+    @State private var isHovering = false
+    let kind: MediaKind
+    let shortcut: Int
+
+    var body: some View {
         let isSelected = app.kind == kind, isBusy = app[kind].isCompressing
-        return Button { app.kind = kind } label: {
-            symbol(kind)
-                .foregroundStyle(hovered == kind ? kind.theme.text : .secondary)
+        Button { app.kind = kind } label: {
+            KindSymbol(kind: kind)
+                .foregroundStyle(.secondary)
+                .overlay {
+                    // Fades in on top: on glass, the gray is blended with what is behind it, and flickers when
+                    // it's animated into a plain color.
+                    KindSymbol(kind: kind)
+                        .foregroundStyle(kind.theme.text)
+                        .opacity(isHovering ? 1 : 0)
+                        .animation(.easeOut(duration: 0.12), value: isHovering)
+                        .accessibilityHidden(true)
+                }
                 .overlay(alignment: .topTrailing) {
                     if isBusy, !isSelected {
                         Circle().fill(kind.theme.base).frame(width: 7, height: 7).offset(x: -6, y: 3)
@@ -58,9 +79,7 @@ struct KindSwitcher: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { isHovering in
-            if isHovering { hovered = kind } else if hovered == kind { hovered = nil }
-        }
+        .onHover { isHovering = $0 }
         .help("\(kind.title)\(isBusy ? ", compressing" : "") (⌘\(shortcut))")
         .accessibilityLabel(kind.title)
         .accessibilityValue(isBusy ? "Compressing" : "")
@@ -112,7 +131,8 @@ struct KindCrossfade<Content: View>: View {
 }
 
 extension Animation {
-    /// How everything but the switcher itself turns from one kind into another.
+    /// How everything turns from one kind into another, the switcher included. Views that also animate something
+    /// else that can differ between kinds need this one inside of those, as the innermost animation wins.
     static let kindChange = Animation.easeInOut(duration: 0.22)
 }
 

@@ -36,6 +36,7 @@ struct CompressButtonStyle: ButtonStyle {
                     y: 2
                 )
                 .scaleEffect(pressed ? 0.95 : isHovering && isEnabled ? 1.04 : 1)
+                .animation(.kindChange, value: theme)
                 .animation(.spring(response: 0.25, dampingFraction: 0.6), value: pressed)
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHovering)
                 .animation(.easeInOut(duration: 0.2), value: isEnabled)
