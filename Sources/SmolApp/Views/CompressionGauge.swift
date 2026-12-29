@@ -43,6 +43,7 @@ struct CompressionGauge: View {
             .frame(width: diameter, height: diameter)
             .contentShape(Circle())
             .gesture(drag)
+            .animation(.kindChange, value: model.kind)
             .animation(.spring(response: 0.3, dampingFraction: 0.62), value: level)
             .animation(.easeInOut(duration: 0.35), value: onFire)
             // During a run, the dial flips over to show the run's progress on its back.
@@ -243,6 +244,7 @@ struct CompressionGauge: View {
             .frame(width: radius * 1.25)
         }
         .frame(width: diameter, height: diameter)
+        .animation(.kindChange, value: model.kind)
         .animation(.easeOut(duration: 0.4), value: fraction)
     }
 
